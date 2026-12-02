@@ -1,3 +1,5 @@
+import InstallButton from './InstallButton';
+
 export default function RoleGate({ onPickStudent, onPickAdmin }) {
   return (
     <div className="app-shell" style={{ maxWidth: 480 }}>
@@ -18,6 +20,7 @@ export default function RoleGate({ onPickStudent, onPickAdmin }) {
             </button>
           </div>
         </div>
+        <InstallButton />
       </div>
     </div>
   );

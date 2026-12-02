@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       workbox: {
         cleanupOutdatedCaches: true,
         // 양궁 앱과 같은 전략: 화면을 열 때마다 네트워크에서 최신 버전을 먼저 시도하고,
@@ -27,7 +27,11 @@ export default defineConfig({
       manifest: {
         name: '하이브리드 체력 프로그램',
         short_name: '하이브리드 체력',
-        description: '내 체력을 진단하고 약점을 보완하는 하이브리드 체력 프로그램 설계',
+        description: '내 체력을 진단하고 목표 부위를 정해 하이브리드 체력 프로그램을 설계해요',
+        lang: 'ko',
+        id: '/hybrid-fitness/',
+        orientation: 'any',
+        categories: ['education', 'health', 'fitness'],
         theme_color: '#145c4c',
         background_color: '#eaf0ed',
         display: 'standalone',
@@ -36,6 +40,7 @@ export default defineConfig({
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),

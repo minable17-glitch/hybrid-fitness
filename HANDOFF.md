@@ -131,6 +131,11 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 교사: 학생 상세 → **비밀번호 초기화** (`admin_reset_pin`) — 비밀번호 지우고 그 학생 기기 로그아웃, 기록은 그대로. 진행 현황 표에 '비밀번호' 열(✓ = 만듦).
 - 한계: 첫 로그인 전에 다른 사람이 먼저 비밀번호를 만들어 버리면 막을 수 없다 → 진짜 학생이 "비밀번호가 맞지 않아요"를 보면 교사가 초기화.
 
+## 5-6. PWA 설치 (2026-12-02)
+- vite-plugin-pwa (NetworkFirst, 자동 업데이트) + manifest: lang ko, id `/hybrid-fitness/`, 아이콘 192/512 + maskable 512, `apple-touch-icon.png`(180, 꽉 찬 배경), iOS 메타 태그.
+- 시작 화면 `InstallButton` (`src/lib/install.js`): `beforeinstallprompt` 를 main.jsx 에서 먼저 붙잡아 두고 크롬·엣지·삼성 인터넷은 바로 설치 창, 아이폰·아이패드는 사파리 공유 → 홈 화면에 추가 안내, 카카오톡 등 인앱 브라우저는 다른 브라우저로 열기 안내. 이미 설치된 앱으로 열면 숨김.
+- 확인: 크롬 설치 가능 오류 0, 서비스 워커 scope `/hybrid-fitness/`, 오프라인에서 시작 화면 열림.
+
 ## 6. 설계도 화면 보안 (PRD)
 
 `DesignStep.jsx`
