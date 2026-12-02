@@ -897,3 +897,170 @@ $$;
 grant execute on function admin_delete_student(text) to anon, authenticated;
 
 
+
+-- ══ 실시간 현황판 · 학생 화면 실시간 보기 · 집중 모드 (2026-12-02, 파라런 글쓰기 지킴이에서 옮김) ══
+
+-- 지금 상태: 학생마다 한 줄 (설계도 화면에 들어온 시각, 마지막 소식, 지금 나가 있으면 나간 시각)
+create table if not exists live_status (
+  student_no text primary key references roster(student_no) on delete cascade on update cascade,
+  entered_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  away_since timestamptz
+);
+-- 설계도 화면에 들어온 기록 (오늘 시각표용)
+create table if not exists live_enters (
+  id bigserial primary key,
+  student_no text not null references roster(student_no) on delete cascade on update cascade,
+  at timestamptz not null default now()
+);
+create index if not exists idx_live_enters on live_enters(student_no, at);
+-- 학생 화면 거울: 학생마다 한 줄을 덮어씀. watched_until = 선생님이 보고 있는 동안만 미래 시각
+create table if not exists design_mirror (
+  student_no text primary key references roster(student_no) on delete cascade on update cascade,
+  data jsonb,
+  view jsonb,
+  updated_at timestamptz,
+  watched_until timestamptz
+);
+-- 집중 모드: {반: 끝나는 시각} — 끄는 걸 잊어도 60분 뒤 저절로 꺼짐
+alter table app_settings add column if not exists focus jsonb not null default '{}';
+
+alter table live_status enable row level security;
+alter table live_enters enable row level security;
+alter table design_mirror enable row level security;
+
+create or replace function focus_for(p_class text) returns timestamptz
+language sql stable security definer set search_path = public as $$
+  select case when (focus ->> p_class)::timestamptz > now() then (focus ->> p_class)::timestamptz end
+  from app_settings where id = 1
+$$;
+revoke execute on function focus_for(text) from public, anon, authenticated;
+
+create or replace function seoul_today() returns timestamptz
+language sql stable as $$
+  select (date_trunc('day', now() at time zone 'Asia/Seoul')) at time zone 'Asia/Seoul'
+$$;
+
+-- 학생: 설계도 화면에서 15초마다 / 나갈 때 / 돌아올 때. 답에 집중 모드 끝 시각을 같이 준다
+create or replace function live_ping(p_state text, p_at bigint default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  v_locked boolean;
+  v_at timestamptz := now();
+begin
+  v_locked := exists (select 1 from designs where student_no = me.student_no and status = '제출');
+  if p_at is not null then
+    v_at := to_timestamp(p_at / 1000.0);
+    if v_at > now() + interval '1 minute' or v_at < now() - interval '1 day' then v_at := now(); end if;
+  end if;
+  -- 제출해서 잠긴 뒤에는 상태를 받지 않는다 (제출하고 나가는 건 이탈이 아님)
+  if not v_locked and p_state in ('enter', 'here', 'away', 'back') then
+    insert into live_status (student_no, entered_at, last_seen_at, away_since)
+    values (me.student_no, now(), now(), case when p_state = 'away' then v_at end)
+    on conflict (student_no) do update set
+      last_seen_at = now(),
+      entered_at = case when p_state = 'enter' then now() else live_status.entered_at end,
+      away_since = case when p_state = 'away' then coalesce(live_status.away_since, v_at) else null end;
+    if p_state = 'enter' then insert into live_enters (student_no) values (me.student_no); end if;
+  end if;
+  return jsonb_build_object('focusUntil', focus_for(me.class_name), 'locked', v_locked);
+end;
+$$;
+grant execute on function live_ping(text, bigint) to anon, authenticated;
+
+-- 학생: 지금 화면(아직 저장 안 된 설계도 포함) + 보고 있는 위치. 답의 watched = 선생님이 지금 보고 있는지
+create or replace function mirror_push(p_data jsonb, p_view jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  v jsonb := coalesce(p_view, '{}');
+  w timestamptz;
+begin
+  if exists (select 1 from designs where student_no = me.student_no and status = '제출') then
+    return jsonb_build_object('ok', false, 'locked', true);
+  end if;
+  if jsonb_typeof(p_data) is distinct from 'object' or length(p_data::text) > 200000 then
+    return jsonb_build_object('ok', false);
+  end if;
+  insert into design_mirror (student_no, data, view, updated_at)
+  values (me.student_no, p_data, jsonb_build_object(
+      'w', try_num(v ->> 'w'), 'h', try_num(v ->> 'h'), 'hh', try_num(v ->> 'hh'), 'anchor', try_num(v ->> 'anchor'), 'dy', try_num(v ->> 'dy'),
+      'focus', try_num(v ->> 'focus'), 'tb', coalesce((v ->> 'tb')::boolean, false), 'timer', coalesce((v ->> 'timer')::boolean, false),
+      'away', coalesce((v ->> 'away')::boolean, false)), now())
+  on conflict (student_no) do update set data = excluded.data, view = excluded.view, updated_at = now()
+  returning watched_until into w;
+  return jsonb_build_object('ok', true, 'watched', coalesce(w > now(), false));
+end;
+$$;
+grant execute on function mirror_push(jsonb, jsonb) to anon, authenticated;
+
+-- 선생님: 한 반의 지금 상태 + 오늘 들어옴·이탈 시각표
+create or replace function admin_live(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  t0 timestamptz := seoul_today();
+begin
+  perform assert_teacher();
+  return jsonb_build_object(
+    'now', now(),
+    'focusUntil', focus_for(p_class),
+    'students', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'studentNo', r.student_no, 'number', r.number, 'name', r.name,
+        'designStatus', g.status, 'submittedAt', g.submitted_at,
+        'enteredAt', ls.entered_at, 'lastSeenAt', ls.last_seen_at, 'awaySince', ls.away_since,
+        'events', coalesce((
+          select jsonb_agg(x order by x ->> 'at') from (
+            select jsonb_build_object('kind', 'enter', 'at', e.at) x from live_enters e where e.student_no = r.student_no and e.at >= t0
+            union all
+            select jsonb_build_object('kind', 'leave', 'at', l.started_at, 'seconds', l.seconds) from activity_logs l
+            where l.student_no = r.student_no and l.kind = '이탈' and l.started_at >= t0
+          ) ev), '[]'::jsonb)
+      ) order by r.number, r.student_no)
+      from roster r
+      left join designs g on g.student_no = r.student_no
+      left join live_status ls on ls.student_no = r.student_no and ls.last_seen_at >= t0
+      where r.class_name = p_class
+    ), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_live(text) to anon, authenticated;
+
+-- 선생님: 학생 한 명의 거울. 읽을 때마다 watched_until 을 15초 늘려 학생 기기가 1.5초 간격으로 보내게 함
+create or replace function admin_mirror(p_student_no text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r roster%rowtype;
+  m design_mirror%rowtype;
+begin
+  perform assert_teacher();
+  select * into r from roster where student_no = p_student_no;
+  if not found then raise exception '명렬표에 없는 학번이에요'; end if;
+  insert into design_mirror (student_no, watched_until) values (r.student_no, now() + interval '15 seconds')
+  on conflict (student_no) do update set watched_until = now() + interval '15 seconds'
+  returning * into m;
+  return jsonb_build_object(
+    'now', now(),
+    'student', jsonb_build_object('studentNo', r.student_no, 'name', r.name, 'className', r.class_name, 'number', r.number, 'runSec', r.run_sec),
+    'mirror', case when m.data is null then null else jsonb_build_object('data', m.data, 'view', m.view, 'updatedAt', m.updated_at) end,
+    'design', (select jsonb_build_object('data', data, 'status', status, 'submittedAt', submitted_at, 'updatedAt', updated_at) from designs where student_no = r.student_no),
+    'weak', (select jsonb_build_object('areas', areas, 'reason', reason) from weaknesses where student_no = r.student_no),
+    'live', (select jsonb_build_object('lastSeenAt', last_seen_at, 'awaySince', away_since) from live_status where student_no = r.student_no and last_seen_at >= seoul_today()));
+end;
+$$;
+grant execute on function admin_mirror(text) to anon, authenticated;
+
+-- 선생님: 집중 모드 켜기(60분) / 끄기
+create or replace function admin_set_focus(p_class text, p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  update app_settings set
+    focus = case when p_on then focus || jsonb_build_object(p_class, now() + interval '60 minutes') else focus - p_class end,
+    updated_at = now()
+  where id = 1;
+  return jsonb_build_object('focusUntil', focus_for(p_class));
+end;
+$$;
+grant execute on function admin_set_focus(text, boolean) to anon, authenticated;

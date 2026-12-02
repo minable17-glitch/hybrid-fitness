@@ -73,3 +73,29 @@ export const adminSaveSettings = (patch) => rpc('admin_save_settings', { p_patch
 export const adminImportRoster = (rows) => rpc('admin_import_roster', { p_rows: rows });
 export const adminExportDesigns = () => rpc('admin_export_designs');
 export const adminDeleteStudent = (studentNo) => rpc('admin_delete_student', { p_student_no: studentNo });
+
+/* ── 실시간 현황판 · 학생 화면 거울 · 집중 모드 ── */
+let lastToken = null;
+async function rememberToken() {
+  try { const { data } = await supabase.auth.getSession(); lastToken = data.session?.access_token || null; } catch { /* 무시 */ }
+}
+export async function livePing(state, at = null) {
+  void rememberToken();
+  return rpc('live_ping', { p_state: state, p_at: at });
+}
+/** 화면을 떠나는 순간에도 가도록 keepalive 로 보냄 (탭이 닫혀도 전송) */
+export function liveBeacon(state, at = Date.now()) {
+  const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (!url || !key || !lastToken) { livePing(state, at).catch(() => {}); return; }
+  try {
+    fetch(`${url}/rest/v1/rpc/live_ping`, {
+      method: 'POST', keepalive: true,
+      headers: { apikey: key, Authorization: `Bearer ${lastToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_state: state, p_at: at }),
+    }).catch(() => {});
+  } catch { /* 무시 */ }
+}
+export const mirrorPush = (data, view) => rpc('mirror_push', { p_data: data, p_view: view });
+export const adminLive = (cls) => rpc('admin_live', { p_class: cls });
+export const adminMirror = (studentNo) => rpc('admin_mirror', { p_student_no: studentNo });
+export const adminSetFocus = (cls, on) => rpc('admin_set_focus', { p_class: cls, p_on: on });

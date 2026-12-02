@@ -136,6 +136,16 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 시작 화면 `InstallButton` (`src/lib/install.js`): `beforeinstallprompt` 를 main.jsx 에서 먼저 붙잡아 두고 크롬·엣지·삼성 인터넷은 바로 설치 창, 아이폰·아이패드는 사파리 공유 → 홈 화면에 추가 안내, 카카오톡 등 인앱 브라우저는 다른 브라우저로 열기 안내. 이미 설치된 앱으로 열면 숨김.
 - 확인: 크롬 설치 가능 오류 0, 서비스 워커 scope `/hybrid-fitness/`, 오프라인에서 시작 화면 열림.
 
+## 5-7. 실시간 현황판 · 학생 화면 실시간 보기 · 집중 모드 (2026-12-02, 파라런 '글쓰기 지킴이' 인수인계서 B·C·D 를 옮김)
+- 원본은 Next.js 서버 주소였지만 이 앱은 Supabase RPC 로 바꿔 심음. 숫자는 `src/lib/mirror.js` 한곳에.
+- **B 현황판** (교사 '실시간' 탭, `AdminLive.jsx`): `admin_live(반)` 을 3초마다. 상태 = 제출함 / 나가 있음 N초째(`live_status.away_since`) / 소식 없음(45초) / 보는 중 / 아직 안 들어옴(오늘 소식 없음). 서버 `now` 기준으로 초를 셈. 오늘 시각표 = `live_enters` + `activity_logs` 의 이탈.
+- 학생 쪽 (`DesignStep.jsx` `useLive`): 설계도 화면에 들어오면 enter, 15초마다 here, 숨겨지거나 닫히거나 다른 단계로 가면 away(keepalive fetch), 돌아오면 back → `live_ping`. 제출해서 잠기면 서버가 안 받음.
+- **C 거울** (`MirrorView`): 영상이 아니라 학생 기기가 설계도 JSON + 보는 위치(`readView`: 기준 요소 번호·윗변 위치·헤더 높이·커서 칸 번호·교과서/타이머 열림)를 `mirror_push`. 선생님이 `admin_mirror` 로 읽을 때마다 `watched_until` 15초 → 학생 기기가 1.5초 간격으로(아니면 8초, 같은 내용은 30초 동안 생략). 선생님 화면은 같은 `DesignStep`(preview + mirror)을 학생 화면 폭으로 다시 그림, 축소는 transform scale. 커서 칸 주황 테두리, 바뀐 칸 1.2초 노랑, '따라가기'.
+  - 기준 요소 목록 `.card, textarea, input, select` — 학생·선생님 DOM 순서가 같아야 함. 고정(sticky) 목표 부위 줄(.pin)과 열기/닫기 안내(.msg)는 양쪽이 달라서 뺐음. 설계도 화면에 칸을 추가할 땐 양쪽이 똑같이 그려지는지 확인.
+  - 제출했거나 저장된 설계도가 거울보다 새것이면 저장된 것을 보여 줌.
+- **D 집중 모드**: `app_settings.focus` = {반: 끝나는 시각}, 켜면 60분 뒤 저절로 꺼짐. 학생 기기는 `live_ping` 답으로 받음(15초). 덫: history 두 칸 쌓기 + popstate 로 다시 채움, 화면 안 a[href] 클릭(capture), beforeunload. 풀리면 쌓은 칸만큼 history.go(-n). 집중 모드 중에는 새 버전 자동 새로고침을 미룸(`window.__hfFocus`, main.jsx). 홈 버튼·앱 전환은 못 막음.
+- 표: `live_status`, `live_enters`, `design_mirror` (RLS 켬, 정책 없음). 학생 화면 내용이 교사에게 실시간으로 보일 수 있다는 안내는 설계도 첫 안내 창에 아직 없음 — 필요하면 추가.
+
 ## 6. 설계도 화면 보안 (PRD)
 
 `DesignStep.jsx`

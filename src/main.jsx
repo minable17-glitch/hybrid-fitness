@@ -23,6 +23,7 @@ registerSW({
 let refreshingForUpdate = false;
 navigator.serviceWorker?.addEventListener('controllerchange', () => {
   if (refreshingForUpdate) return;
+  if (window.__hfFocus) return;   // 집중 모드 중에는 새로고침하지 않음 (다음에 열 때 새 버전)
   refreshingForUpdate = true;
   window.location.reload();
 });

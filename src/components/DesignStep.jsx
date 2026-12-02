@@ -5,6 +5,8 @@ import { FORMATS, FORMAT_KEYS, FIELDS, formatOf, timeline, timelineSummary, prog
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
 import { appendLog } from '../lib/offlineQueue';
+import { livePing, liveBeacon, mirrorPush } from '../lib/api';
+import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS, LIVE_PING_MS } from '../lib/mirror';
 import { Modal } from './ui';
 
 const awayKey = (no) => `hybrid_away_${no}`;
@@ -58,7 +60,91 @@ function useGuard({ active, studentNo }) {
   }, [active, studentNo]);
 }
 
-export default function DesignStep({ studentNo, design, weak, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview }) {
+/**
+ * 실시간 현황판용 소식 — 들어옴(enter) · 15초마다(here) · 나감(away, keepalive) · 돌아옴(back).
+ * 답으로 받는 집중 모드 끝 시각을 돌려준다.
+ */
+function useLive(active) {
+  const [focusUntil, setFocusUntil] = useState(null);
+  useEffect(() => {
+    if (!active) return undefined;
+    let alive = true;
+    const take = (r) => { if (alive && r) setFocusUntil(r.locked ? null : r.focusUntil ? Date.parse(r.focusUntil) : null); };
+    const ping = (st) => livePing(st, Date.now()).then(take).catch(() => {});
+    ping('enter');
+    const id = setInterval(() => { if (!document.hidden) ping('here'); }, LIVE_PING_MS);
+    const onVis = () => (document.hidden ? liveBeacon('away') : ping('back'));
+    const onHide = () => liveBeacon('away');
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+      liveBeacon('away');   // 앱 안 다른 단계로 가도 설계도 화면을 떠난 것
+    };
+  }, [active]);
+  return focusUntil;
+}
+
+/** 학생 화면 거울 — 선생님이 볼 때만 1.5초, 아니면 8초에 한 번 (같은 내용이면 30초 동안 안 보냄) */
+function useMirrorPush(active, rootRef, dataRef, extraRef) {
+  useEffect(() => {
+    if (!active) return undefined;
+    let watched = false, last = 0, lastSig = '', busy = false, stop = false;
+    const id = setInterval(async () => {
+      if (busy || stop || document.hidden || !rootRef.current) return;
+      const now = Date.now();
+      if (!watched && now - last < MIRROR_SLOW_MS) return;
+      const view = readView(rootRef.current, extraRef.current);
+      const sig = JSON.stringify([dataRef.current, view]);
+      if (sig === lastSig && now - last < MIRROR_SAME_MS) return;
+      busy = true;
+      try {
+        const r = await mirrorPush(dataRef.current, view);
+        last = Date.now(); lastSig = sig; watched = !!r?.watched;
+        if (r?.locked) stop = true;
+      } catch { last = Date.now(); }
+      busy = false;
+    }, MIRROR_FAST_MS);
+    return () => clearInterval(id);
+  }, [active, rootRef, dataRef, extraRef]);
+}
+
+/**
+ * 집중 모드 덫 (선생님이 켜 둔 동안, 제출 전까지): 뒤로가기 · 화면 안 링크 · 새로고침/닫기.
+ * 홈 버튼·앱 전환은 웹에서 막을 수 없다 (그건 이탈 기록이 잡음).
+ */
+function useFocusTrap(on, onBlocked) {
+  const cb = useRef(onBlocked);
+  cb.current = onBlocked;
+  useEffect(() => {
+    if (!on) return undefined;
+    window.__hfFocus = true;   // 집중 모드 중에는 새 버전 자동 새로고침을 미룸 (main.jsx)
+    let pushed = 0;
+    const fill = () => { while (pushed < 2) { history.pushState({ hfFocus: true }, ''); pushed += 1; } };
+    fill();
+    const onPop = () => { pushed = Math.max(0, pushed - 1); fill(); cb.current('뒤로가기'); };
+    const onClick = (e) => {
+      const a = e.target.closest?.('a[href]');
+      if (a && !(a.getAttribute('href') || '').startsWith('#')) { e.preventDefault(); e.stopPropagation(); cb.current('링크'); }
+    };
+    const onBefore = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('popstate', onPop);
+    document.addEventListener('click', onClick, true);
+    window.addEventListener('beforeunload', onBefore);
+    return () => {
+      window.__hfFocus = false;
+      window.removeEventListener('popstate', onPop);
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('beforeunload', onBefore);
+      if (pushed) history.go(-pushed);
+    };
+  }, [on]);
+}
+
+export default function DesignStep({ studentNo, design, weak, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror }) {
   const submitted = design.status === '제출';
   // 미리보기(교사)는 열기/닫기와 상관없이 눌러 볼 수 있게 — 저장·기록은 하지 않음
   const editable = (preview || !!settings.designOpen) && !submitted;
@@ -70,6 +156,24 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
   const boxRef = useRef(null);
   const g = design.data;
   useGuard({ active: editable && introOk && !preview, studentNo });
+
+  // 실시간 현황판·거울·집중 모드 — 학생 본인 화면에서만 (미리보기·거울 화면 제외), 제출 전까지
+  const real = !preview && !mirror && !submitted;
+  const focusUntil = useLive(real);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!focusUntil) return undefined;
+    const id = setInterval(() => tick((x) => x + 1), 10000);   // 60분이 지나면 저절로 풀리게
+    return () => clearInterval(id);
+  }, [focusUntil]);
+  const focusOn = real && !!focusUntil && Date.now() < focusUntil;
+  const [focusMsg, setFocusMsg] = useState('');
+  useFocusTrap(focusOn, (what) => setFocusMsg(what));
+  const dataRef = useRef(g);
+  dataRef.current = g;
+  const extraRef = useRef({});
+  extraRef.current = { tb: showTb, timer: showTimer, intro: editable && !introOk };
+  useMirrorPush(real, boxRef, dataRef, extraRef);
 
   // 붙여넣기 차단 — React 합성 이벤트에는 beforeinput 의 inputType 이 없어 직접 등록
   useEffect(() => {
@@ -158,8 +262,9 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
   }
 
   return (
-    <div ref={boxRef}>
+    <div ref={boxRef} data-mirror-root>
       <div className="pin"><b>목표 부위:</b> {weak.areas.map(areaName).join(', ') || '-'} · 목표 부위 동작 <b>{share.hit}개 / {share.total}개</b><br /><b>이유:</b> {weak.reason}</div>
+      {focusOn && <div className="focus-bar" id="focusBar">🔒 집중 모드 · 제출할 때까지 뒤로가기·링크·새로고침이 막혀요</div>}
       {submitted && <div className="msg msg-ok">제출 완료 ({fmtTime(design.submittedAt)}). 고치려면 선생님께 잠금 해제를 요청하세요.</div>}
       {!preview && !submitted && !settings.designOpen && <div className="msg msg-warn">지금은 설계도 작성 시간이 아니에요. 선생님이 열어 주면 작성할 수 있어요. (보는 것은 가능)</div>}
       <div className="card">
@@ -296,7 +401,13 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
         </div>
       )}
 
-      {editable && !introOk && (
+      {focusMsg && (
+        <Modal title="집중 모드예요" buttons={[{ label: '계속 작성하기', onClick: () => setFocusMsg(''), id: 'focusOk' }]} onClose={() => setFocusMsg('')}>
+          <p>선생님이 집중 모드를 켜서 설계도를 <b>제출할 때까지</b> {focusMsg === '링크' ? '다른 페이지로 가는 링크' : '뒤로가기'}를 쓸 수 없어요.</p>
+          <p className="muted">교과서는 이 화면의 📖 교과서 보기로 볼 수 있어요.</p>
+        </Modal>
+      )}
+      {editable && !introOk && !mirror && (
         <Modal title="설계도 작성 전에 꼭 읽어 주세요" buttons={[{ label: '확인하고 작성 시작', onClick: () => setIntroOk(true) }]}>
           <p>이 화면은 <b>붙여넣기가 안 되고</b>, 다른 탭이나 앱으로 <b>나갔다 오면 기록</b>됩니다.</p>
           <p className="muted">기록은 감점이 아니라 선생님이 확인하는 용도예요. 알림·화면 꺼짐도 기록될 수 있으니, 그런 일이 있었다면 선생님께 말씀드리면 돼요.</p>

@@ -5,10 +5,11 @@ import { clsLabel } from '../lib/design';
 import { useToast, useHeaderHeight } from './ui';
 import { AdminProgress, AdminLogs, AdminPerf } from './AdminTables';
 import AdminGrade from './AdminGrade';
+import AdminLive from './AdminLive';
 import { AdminAverages, AdminSetup } from './AdminSetup';
 
 const TABS = [
-  ['progress', '진행 현황'], ['logs', '이탈·의심 입력'], ['grade', '학생 상세·채점'], ['perf', '수행 기록'],
+  ['progress', '진행 현황'], ['live', '실시간'], ['logs', '이탈·의심 입력'], ['grade', '학생 상세·채점'], ['perf', '수행 기록'],
   ['avg', '학교 평균'], ['setup', '명렬표·설정·일람표'],
 ];
 
@@ -132,6 +133,7 @@ export default function AdminTab({ onExit }) {
           <div className="msg msg-info">아직 명렬표가 없어요. '명렬표·설정·일람표' 탭에서 명렬표를 먼저 등록해주세요.</div>
         )}
         {ov && tab === 'progress' && <AdminProgress {...ctx} />}
+        {ov && tab === 'live' && curCls && <AdminLive key={curCls} cls={curCls} />}
         {ov && tab === 'logs' && <AdminLogs {...ctx} />}
         {ov && tab === 'grade' && <AdminGrade {...ctx} current={current} setCurrent={setCurrent} />}
         {ov && tab === 'perf' && <AdminPerf {...ctx} />}
