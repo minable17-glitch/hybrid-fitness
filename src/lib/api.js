@@ -1,20 +1,37 @@
 import { supabase } from './supabaseClient';
 
-// 로그인 화면에 처음 들어올 때 한 번, 이전 익명 세션을 정리하고 새로 받는다
-// (공용 태블릿에서 앞사람 세션과 섞이지 않게).
-export async function ensureFreshAnonSession() {
-  await supabase.auth.signOut();
+// 익명 로그인은 Supabase 가 '같은 인터넷(IP)에서 1시간에 몇 번'으로 제한한다 (기본 30번).
+// 한 반이 같은 와이파이로 들어오면 금방 넘으므로 (2026-12-03 수업 중 "Request rate limit reached"),
+// 기기에 세션이 있으면 새로 받지 않고 그대로 쓴다. 앞사람과의 연결만 서버에서 끊는다.
+async function newAnonSession() {
   const { data, error } = await supabase.auth.signInAnonymously();
-  if (error) throw error;
+  if (error) {
+    if (/rate limit/i.test(error.message || '') || error.status === 429) {
+      throw new Error('지금 같은 와이파이에서 접속이 몰려 잠시 막혔어요. 선생님께 알리고, 조금 뒤에 다시 눌러 주세요.');
+    }
+    throw error;
+  }
   return data.session;
+}
+// 로그인 화면에 들어올 때 한 번: 앞사람(학생·교사) 연결을 끊는다 (공용 태블릿에서 섞이지 않게).
+let freshing = null;   // 진행 중인 정리 — 로그인 제출은 이게 끝난 뒤에 (정리가 로그인보다 늦게 도착하면 방금 한 로그인이 풀림)
+export function ensureFreshAnonSession() {
+  freshing = (async () => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return newAnonSession();
+    await Promise.allSettled([supabase.rpc('student_logout'), supabase.rpc('teacher_logout')]);
+    return data.session;
+  })();
+  return freshing;
 }
 
 // 로그인 제출 때는 세션이 있으면 그대로 쓴다 — 여러 번 틀려도 익명 로그인
 // 횟수 제한에 걸리지 않게 (양궁 앱에서 겪은 문제).
 async function ensureAnonSession() {
+  if (freshing) { try { await freshing; } catch { /* 아래에서 다시 시도 */ } }
   const { data } = await supabase.auth.getSession();
   if (data.session) return data.session;
-  return ensureFreshAnonSession();
+  return newAnonSession();
 }
 
 async function rpc(fn, args) {
@@ -35,8 +52,8 @@ export async function studentLogin(studentNo, name, pin = null, newPin = false) 
   return rpc('student_login', { p_student_no: studentNo, p_name: name, p_pin: pin, p_new_pin: newPin });
 }
 export async function studentLogout() {
+  // 익명 세션은 지우지 않는다 (다음 로그인 때 새로 받으면 횟수 제한에 걸림). 서버에서 연결만 끊음
   try { await rpc('student_logout'); } catch { /* 오프라인이어도 로그아웃은 진행 */ }
-  await supabase.auth.signOut().catch(() => {});
 }
 export const getMyState = () => rpc('get_my_state');
 export const getSettingsPublic = () => rpc('get_settings_public');
@@ -62,7 +79,6 @@ export async function teacherSignup(username, password, signupCode) {
 }
 export async function teacherLogout() {
   try { await rpc('teacher_logout'); } catch { /* 무시 */ }
-  await supabase.auth.signOut().catch(() => {});
 }
 export const adminOverview = () => rpc('admin_overview');
 export const adminStudentDetail = (studentNo) => rpc('admin_student_detail', { p_student_no: studentNo });
