@@ -72,7 +72,7 @@ function useFocusTrap(on, onBlocked) {
   }, [on]);
 }
 
-export default function DesignStep({ studentNo, design, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror, diag, focusUntil = null }) {
+export default function DesignStep({ studentNo, design, runSec, settings, onChange, onSubmit, onReopen, onSaveNow, showToast, preview, mirror, diag, focusUntil = null }) {
   const submitted = design.status === '제출';
   // 미리보기(교사)는 열기/닫기와 상관없이 눌러 볼 수 있게 — 저장·기록은 하지 않음
   const editable = (preview || !!settings.designOpen) && !submitted;
@@ -208,7 +208,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     setDialog({
       title: '최종 제출할까요?',
       body: <>
-        <p>제출하면 선생님이 풀어 주기 전까지 <b>고칠 수 없어요.</b></p>
+        <p>제출한 뒤에도 설계도 작성이 열려 있는 동안에는 <b>‘다시 고치기’</b>로 고칠 수 있어요. 고친 뒤에는 다시 제출해야 해요.</p>
         {errs.length > 0 && (
           <div className="msg msg-warn" id="submitBlanks"><b>아직 비어 있는 칸이 {errs.length}개 있어요.</b> 이대로 제출할 수 있지만, 빈칸은 점수를 받지 못해요.
             <details style={{ marginTop: 4 }}><summary>빈칸 보기</summary><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{errs.map((x) => <li key={x}>{x}</li>)}</ul></details>
@@ -220,6 +220,24 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
       buttons: [
         { label: '더 고칠래요', cls: 'btn-outline', onClick: () => setDialog(null) },
         { label: errs.length ? '빈칸이 있어도 제출하기' : '제출하기', onClick: doSubmit },
+      ],
+    });
+  }
+  function askReopen() {
+    setDialog({
+      title: '제출한 설계도를 다시 고칠까요?',
+      body: <p>다시 고치면 <b>‘작성 중’</b>으로 바뀌어요. 고친 뒤에 <b>최종 제출을 다시 눌러야</b> 제출돼요.</p>,
+      buttons: [
+        { label: '그대로 둘래요', cls: 'btn-outline', onClick: () => setDialog(null) },
+        { label: '다시 고치기', onClick: async () => {
+          setDialog(null); setBusy(true);
+          try {
+            const res = await onReopen();
+            if (res?.code === 'CLOSED') setDialog({ title: '지금은 고칠 수 없어요', body: <p>선생님이 설계도 작성을 닫았어요.</p> });
+          } catch (err) {
+            setDialog({ title: '다시 열지 못했어요', body: <p>{err.network ? '인터넷 연결을 확인하고 다시 눌러 주세요.' : err.message}</p> });
+          } finally { setBusy(false); }
+        } },
       ],
     });
   }
@@ -244,7 +262,13 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     <div ref={boxRef} data-mirror-root className={showTb ? 'tb-docked' : ''}>
       {tb && <TextbookPanel key={tb.n} weakAreas={targets} startArea={tb.area} startSrc={tb.src} onClose={() => setTb(null)} />}
       {focusOn && <div className="focus-bar" id="focusBar">🔒 집중 모드 · 제출할 때까지 뒤로가기·링크·새로고침이 막혀요</div>}
-      {submitted && <div className="msg msg-ok">제출 완료 ({fmtTime(design.submittedAt)}). 고치려면 선생님께 잠금 해제를 요청하세요.</div>}
+      {submitted && (
+        <div className="msg msg-ok">제출 완료 ({fmtTime(design.submittedAt)}).
+          {onReopen && !mirror && (settings.designOpen
+            ? <> 고칠 곳이 있으면 다시 고칠 수 있어요. <button className="btn btn-outline btn-sm" type="button" id="dreopen" disabled={busy} onClick={askReopen}>✏️ 다시 고치기</button></>
+            : <> 지금은 설계도 작성 시간이 아니라서 고칠 수 없어요.</>)}
+        </div>
+      )}
       {!preview && !submitted && !settings.designOpen && <div className="msg msg-warn">지금은 설계도 작성 시간이 아니에요. 선생님이 열어 주면 작성할 수 있어요. (보는 것은 가능)</div>}
       <div className="card">
         <h2>하이브리드 체력 프로그램 설계도</h2>

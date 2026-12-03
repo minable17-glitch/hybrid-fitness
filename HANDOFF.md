@@ -248,3 +248,6 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 ### 5-19. 빈칸이 있어도 제출 가능, 목표 부위에 심폐지구력 (2026-12-03)
 - `submit_design` 이 `design_errors` 로 막지 않음. 화면은 제출 확인 창에 빈칸 개수·목록만 보여 줌(`#submitBlanks`).
 - `MOVE_AREAS` 에 `cardio`(심폐지구력) 추가 → `design_errors`·`admin_overview` 의 부위 목록도 같이. SQL: 제출자유_심폐추가.
+
+### 5-20. 제출 후 학생이 다시 고치기 (2026-12-03)
+- `reopen_design()` RPC: 설계도 작성이 열려 있으면 본인 설계도를 작성 중으로 되돌림(rev 올림). 화면: 제출 완료 안내 옆 `#dreopen`. 고친 뒤 다시 제출해야 제출 상태가 됨. SQL: 제출후_다시고치기.

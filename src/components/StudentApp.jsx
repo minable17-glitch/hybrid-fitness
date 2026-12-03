@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getMyState, getSettingsPublic, submitDesign } from '../lib/api';
+import { getMyState, getSettingsPublic, submitDesign, reopenDesign } from '../lib/api';
 import {
   markPending, getPending, clearPending, attemptSync, setQueueStudent, setResultHandler,
   onQueueChange, myPendingCount, flushAll, appendLog, getLastError,
@@ -189,6 +189,17 @@ export default function StudentApp({ student, onLogout }) {
     return res;
   }
 
+  async function doReopen() {
+    const res = await reopenDesign();
+    if (res.settings) setState((s) => ({ ...s, settings: res.settings }));
+    if (res.ok) {
+      clearPending('design');
+      setState((s) => ({ ...s, design: designFromServer(res.design) }));
+      showToast('다시 고칠 수 있어요. 고친 뒤 꼭 다시 제출하세요');
+    }
+    return res;
+  }
+
   function logout() {
     if (pendingN > 0) {
       setDialog({
@@ -269,7 +280,7 @@ export default function StudentApp({ student, onLogout }) {
         {step === 'design' && (
           <DesignStep key={`${state.design.status}`} focusUntil={focusUntil} studentNo={student.studentNo} design={state.design} runSec={runSec}
             diag={{ answers: state.diag.answers, vals: state.measure.vals, run: state.run, sex: state.me?.sex }}
-            settings={s} onChange={(data) => commit('design', { ...state.design, data })} onSubmit={doSubmit} showToast={showToast}
+            settings={s} onChange={(data) => commit('design', { ...state.design, data })} onSubmit={doSubmit} onReopen={doReopen} showToast={showToast}
             onSaveNow={async () => { await flushAll(); showToast(myPendingCount() ? '연결이 끊겨 기기에 보관했어요' : '저장했어요'); }} />
         )}
       </div>

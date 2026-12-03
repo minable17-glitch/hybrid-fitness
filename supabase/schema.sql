@@ -670,6 +670,27 @@ end;
 $$;
 grant execute on function submit_design(jsonb, numeric, bigint) to anon, authenticated;
 
+-- 2026-12-03: 학생이 제출한 뒤에도 스스로 다시 고칠 수 있음 (설계도 작성이 열려 있는 동안). 고친 뒤 다시 제출해야 '제출'이 됨
+create or replace function reopen_design() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  cur designs%rowtype;
+begin
+  if not (select design_open from app_settings where id = 1) then
+    return jsonb_build_object('ok', false, 'code', 'CLOSED', 'settings', settings_public());
+  end if;
+  -- rev를 지금으로 올려서 기기에 남은 옛 사본이 덮어쓰지 못하게 함
+  update designs set status = '작성 중', rev = (extract(epoch from now()) * 1000)::bigint, updated_at = now()
+  where student_no = me.student_no and status = '제출';
+  select * into cur from designs where student_no = me.student_no;
+  if not found then raise exception '설계도가 없어요'; end if;
+  return jsonb_build_object('ok', true, 'settings', settings_public(),
+    'design', jsonb_build_object('data', cur.data, 'status', cur.status, 'submittedAt', cur.submitted_at, 'rev', cur.rev));
+end;
+$$;
+grant execute on function reopen_design() to anon, authenticated;
+
 -- entries: [{type:'leave', start, end, note?} | {type:'paste', field, at, delta}]  (시각은 ms)
 create or replace function log_activity(p_entries jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$

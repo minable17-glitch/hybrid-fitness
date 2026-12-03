@@ -65,6 +65,7 @@ export const saveWeak = (areas, reason, rev) => rpc('save_weak', { p_areas: area
 export const markLibraryViewed = () => rpc('mark_library_viewed');
 export const saveDesign = (data, estMin, rev) => rpc('save_design', { p_data: data, p_est: estMin, p_rev: rev });
 export const submitDesign = (data, estMin, rev) => rpc('submit_design', { p_data: data, p_est: estMin, p_rev: rev });
+export const reopenDesign = () => rpc('reopen_design');
 export const logActivity = (entries) => rpc('log_activity', { p_entries: entries });
 
 
