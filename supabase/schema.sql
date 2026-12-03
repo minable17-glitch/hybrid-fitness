@@ -243,7 +243,7 @@ begin
       ('amrap', 'min', '전체 시간', '분', 3, 20),
       ('emom', 'min', '전체 시간', '분', 3, 20), ('emom', 'every', '간격', '분', 1, 3),
       ('tabata', 'work', '운동', '초', 10, 60), ('tabata', 'rest', '휴식', '초', 5, 60), ('tabata', 'rounds', '라운드(바퀴)', '번', 1, 20),
-      ('race', 'runM', '한 번 달리기', 'm', 50, 400), ('race', 'cap', '시간 제한', '분', 3, 30)
+      ('race', 'runM', '한 번 달리기', 'm', 50, 400)
     ) as t(fmt, k, label, unit, lo, hi) where fmt = f
   loop
     v := try_num(d ->> fld.k);

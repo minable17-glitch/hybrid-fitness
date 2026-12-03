@@ -217,3 +217,7 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 3단계 제목·안내는 `STEP3`, 칸 이름·도움말은 `fieldInfo` 가 방식별로 덮어씀 (AMRAP '제한 시간' 등). 검사 규칙·SQL 변경 없음.
 - EMOM: `emomTable(g)` 로 분별 시간표(`#emomTable`, 예상 걸리는 시간·쉬는 시간), 종 횟수가 5의 배수가 아니면 안내.
 - 타이머 AMRAP 기록은 `amrapResult` → "5라운드 + 7개".
+
+### 5-13. 하이록스식 설명·시간 제한 삭제, 장소 배치 삭제 (2026-12-03)
+- 하이록스식: `game/ask/record/example`(실제 대회 8스테이션) 추가. `fields` 에서 `cap` 제거 → 서버 `design_errors` 도 같이 변경 (SQL: 하이록스_시간제한_삭제).
+- 장소에 자리 정하기(5단계)는 화면에서 뺌 (학생·채점 모두). `PlaceMap` 컴포넌트와 저장된 `place·spots` 는 남아 있지만 쓰지 않음.

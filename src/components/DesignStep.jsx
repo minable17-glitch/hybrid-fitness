@@ -3,8 +3,8 @@ import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCE
 import { designErrors, moveLabel, weakShare, fmtSec, fmtTime, joinMuscles, muscleCount, MUSCLE_MAX } from '../lib/design';
 import { WEAK_KINDS, REASON_PARTS, REASON_SOURCES, targetAreas } from '../lib/weak';
 import { ResultSummary } from './StudentSteps';
-import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, PLACE_FORMATS, TOGETHER_NOTE, CF3, CF3_NOTE, STEP3, emomTable } from '../lib/program';
-import { NumStep, OrderList, PlaceMap, TimeRibbon } from './ProgramParts';
+import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, TOGETHER_NOTE, CF3, CF3_NOTE, STEP3, emomTable } from '../lib/program';
+import { NumStep, OrderList, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
 import { appendLog } from '../lib/offlineQueue';
@@ -235,7 +235,6 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
   const share = weakShare(g, []);
   const targets = targetAreas(g);
   const warns = moveWarnings(g);
-  const placeOn = PLACE_FORMATS.includes(formatOf(g));
   const runOn = runIsOn(g);
   function setMuscle(i, k, value, prev) {
     const next = structuredClone(g);
@@ -268,8 +267,6 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
   const orders = g.moves.map((m) => Number(m.order)).filter((n) => n >= 1);
   const dup = new Set(orders).size !== orders.length;
   const runWhere = RUN_WHERE_ALIAS[g.runWhere] || g.runWhere;
-  const runAmt = g.runMode === '분' ? (Number(g.runMin) > 0 ? `${g.runMin}분` : '') : (Number(g.runDist) > 0 ? `${g.runDist}m` : '');
-  const runText = f === 'race' ? `동작 앞마다 ${g.runM || '?'}m` : runOn && runAmt ? `러닝 ${runAmt}${runWhere ? ` · ${runWhere}` : ''}` : '';
   // 교과서를 위에 붙이면 내용이 아래로 밀리므로, 누른 칸이 화면에서 같은 자리에 있게 스크롤을 맞춤
   function openTb(area, src, el) {
     tbAnchor.current = el ? { el, top: el.getBoundingClientRect().top } : null;
@@ -572,13 +569,6 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
           </>
         )}
 
-        {placeOn && (
-          <>
-            <div className="pstep"><span className="pstep-n">5</span><b>장소에 자리 정하기</b> <span className="muted pstep-sub">(선택) {f === 'race' ? '달리는 길과 스테이션 자리를 그려 봐요' : '스테이션 자리와 도는 순서를 그려 봐요'}</span></div>
-            <PlaceMap g={g} format={f} disabled={!editable} runText={runText}
-              onPlace={({ place, spots }) => onChange({ ...structuredClone(g), place, spots })} />
-          </>
-        )}
       </div>
 
       <div className="card">
