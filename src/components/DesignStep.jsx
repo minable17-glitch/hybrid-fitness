@@ -3,7 +3,7 @@ import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCE
 import { designErrors, moveLabel, weakShare, fmtSec, fmtTime, joinMuscles, muscleCount, MUSCLE_MAX } from '../lib/design';
 import { WEAK_KINDS, REASON_PARTS, REASON_SOURCES, targetAreas } from '../lib/weak';
 import { ResultSummary } from './StudentSteps';
-import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, PLACE_FORMATS, TOGETHER_NOTE } from '../lib/program';
+import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, PLACE_FORMATS, TOGETHER_NOTE } from '../lib/program';
 import { NumStep, OrderList, PlaceMap, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
@@ -412,12 +412,9 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
                 </select>
               </div>
               <div className="field"><label>횟수 또는 시간</label>
-                {!F.amounts ? <div className="muted" style={{ padding: '10px 0' }}>타바타는 운동·휴식 시간을 따라요</div> : <div className="amount">
-                  <select value={m.mode} disabled={!editable} data-d={`moves.${i}.mode`} onChange={(ev) => set(`moves.${i}.mode`, ev.target.value)}>
-                    <option value="회">횟수(회)</option><option value="초">시간(초)</option>
-                  </select>
-                  {numIn(`moves.${i}.val`, m.val, `${lb} 횟수/시간`)}
-                </div>}
+                <div className="muted" style={{ padding: '10px 0' }} data-amtnote={i}>
+                  {!F.amounts ? '타바타는 운동·휴식 시간을 따라요' : <>{Number(m.val) > 0 ? <b style={{ color: 'var(--primary)' }}>{m.val}{m.mode} · </b> : null}아래 <b>프로그램 구성 3단계</b>에서 동작마다 정해요</>}
+                </div>
               </div>
             </div>
           </div>
@@ -458,17 +455,36 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
         <OrderList g={g} disabled={!editable} showAmount={F.amounts} onOrder={(l) => onChange(applyOrder(g, l))} />
 
         <div className="pstep"><span className="pstep-n">3</span><b>{F.amounts ? '횟수·시간·라운드 정하기' : '시간·횟수 정하기'}</b></div>
-        {F.amounts && (
+        {F.amounts && (<>
+          <p className="muted" style={{ margin: '0 0 6px' }}>동작마다 <b>횟수(회)</b>로 할지 <b>시간(초)</b>으로 할지 고르고, 숫자를 정해요. 동작마다 달라도 돼요. (예: 스쿼트 15회, 플랭크 30초)</p>
+          <div className="amtlist" id="amtList">
+            {orderedMoves(g).map((m, pos) => {
+              const i = m.i; const stepBy = m.mode === '초' ? 5 : 1; const v = Number(m.val) || 0;
+              const bump = (d) => set(`moves.${i}.val`, Math.max(1, v + d));
+              return (
+                <div className="amtrow" key={i} data-amt={i}>
+                  <span className="onum">{pos + 1}</span>
+                  <span className="oname">{m.name || <span className="muted">동작 {i + 1} (이름 없음)</span>}</span>
+                  <select value={m.mode} disabled={!editable} data-d={`moves.${i}.mode`} aria-label={`${moveLabel(i)} 단위`} onChange={(ev) => set(`moves.${i}.mode`, ev.target.value)}>
+                    <option value="회">횟수(회)</option><option value="초">시간(초)</option>
+                  </select>
+                  <button type="button" className="nbtn" disabled={!editable || v <= 1} onClick={() => bump(-stepBy)} aria-label="줄이기">−</button>
+                  {numIn(`moves.${i}.val`, m.val, `${moveLabel(i)} 횟수/시간`)}
+                  <button type="button" className="nbtn" disabled={!editable} onClick={() => bump(stepBy)} aria-label="늘리기">+</button>
+                  <span className="amtunit">{m.mode}</span>
+                </div>
+              );
+            })}
+          </div>
           <div className="allset">
-            <span>모든 동작을 한 번에</span>
+            <span>모두 똑같이 하려면</span>
             <select value={allMode} disabled={!editable} onChange={(e) => setAllMode(e.target.value)} aria-label="한 번에 정하기 단위">
               <option value="회">횟수(회)</option><option value="초">시간(초)</option>
             </select>
             <input type="number" inputMode="numeric" min="1" value={allVal} disabled={!editable} onChange={(e) => setAllVal(e.target.value)} aria-label="한 번에 정하기 값" />
-            <button type="button" className="btn btn-outline btn-sm" disabled={!editable || !(Number(allVal) > 0)} onClick={applyAll} id="allApply">적용</button>
-            <span className="muted">동작마다 다르게 하려면 위 동작 칸에서 고쳐요</span>
+            <button type="button" className="btn btn-outline btn-sm" disabled={!editable || !(Number(allVal) > 0)} onClick={applyAll} id="allApply">모든 동작에 적용</button>
           </div>
-        )}
+        </>)}
         <div className="grid3">
           {F.fields.map((k) => (
             <NumStep key={k} path={k} value={g[k]} info={fieldInfo(f, k)} disabled={!editable} onSet={(v) => set(k, v)} />

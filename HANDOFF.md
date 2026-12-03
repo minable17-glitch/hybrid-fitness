@@ -207,3 +207,7 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 2. 명렬표 열: 반·번호·학번·이름·1km 기록. 반 수·인원 제한 없음.
 3. 자가진단 문항: 부위별 3문항 초안 → `src/lib/content.js`의 `AREAS`. **문항 수를 바꾸면** `schema.sql`의 `save_diag`(18 고정)도 함께 고칠 것.
 4. 동작 라이브러리: 교사가 만든 3D 움직임 교과서(https://minable17-glitch.github.io/squat-coach/textbook/) 링크만 건다 (교사 결정, 2026-11-25). 주소는 `src/lib/content.js`의 `TEXTBOOK_URL`. 예전의 동작 카드·`moves` 표는 지웠고, schema.sql 재실행 시 `drop table if exists moves`로 정리된다.
+
+### 5-11. 동작별 횟수·시간은 프로그램 구성 3단계에서 (2026-12-03)
+- 동작 카드의 '횟수 또는 시간' 입력을 3단계 표(`#amtList`, 행 `data-amt`)로 옮김. `data-d=moves.i.mode / moves.i.val` 은 그대로.
+- 행마다 횟수(회)/시간(초) 선택 + −/+ (회 1씩, 초 5씩). '모든 동작에 적용'은 표 아래에 유지. 데이터·SQL 변경 없음.
