@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useToast } from './ui';
 import { QUESTION_COUNT } from '../lib/content';
 import { normalizeDesign, clsLabel } from '../lib/design';
+import { targetAreas } from '../lib/weak';
 import { DiagStep, MeasureStep, ResultStep, LibraryStep } from './StudentSteps';
 import DesignStep from './DesignStep';
 
@@ -19,7 +20,6 @@ export default function StudentPreview({ detail: d, onClose }) {
   const [step, setStep] = useState('result');
   const [toast, showToast] = useToast();
   const [answers, setAnswers] = useState(() => Array.from({ length: QUESTION_COUNT }, (_, i) => Number(d.diag?.answers?.[i]) || 0));
-  const [weak, setWeak] = useState(() => ({ areas: d.weak?.areas || [], reason: d.weak?.reason || '' }));
   const [design, setDesign] = useState(() => ({ data: normalizeDesign(d.design?.data), status: d.design?.status || '작성 중', submittedAt: d.design?.submittedAt || null }));
   const vals = d.measure?.vals || {};
   const run = { sec: d.student.runSec, text: d.student.runText };
@@ -53,14 +53,14 @@ export default function StudentPreview({ detail: d, onClose }) {
             {step === 'diag' && <DiagStep answers={answers} editable onChange={setAnswers} preview />}
             {step === 'measure' && <MeasureStep vals={vals} run={run} sex={d.student.sex} />}
             {step === 'result' && (
-              <ResultStep answers={answers} vals={vals} run={run} sex={d.student.sex} weak={weak} editable={design.status !== '제출'}
-                submitted={design.status === '제출'} onChange={setWeak} showToast={showToast} preview preload={preload} />
+              <ResultStep answers={answers} vals={vals} run={run} sex={d.student.sex} preload={preload} />
             )}
-            {step === 'library' && <LibraryStep viewed onViewed={noop} weakAreas={weak.areas} />}
+            {step === 'library' && <LibraryStep viewed onViewed={noop} weakAreas={targetAreas(design.data)} />}
             {step === 'design' && (
-              <DesignStep studentNo={d.student.studentNo} design={design} weak={weak} runSec={d.student.runSec}
+              <DesignStep studentNo={d.student.studentNo} design={design} runSec={d.student.runSec}
+                diag={{ answers, vals, run, sex: d.student.sex, preload }}
                 settings={{ designOpen: true, suspiciousChars: 20 }} onChange={(data) => setDesign((g) => ({ ...g, data }))}
-                onSubmit={fakeSubmit} onSaveNow={notSaved} showToast={showToast} preview onWeakChange={setWeak} weakEditable />
+                onSubmit={fakeSubmit} onSaveNow={notSaved} showToast={showToast} preview />
             )}
           </div>
         </div>

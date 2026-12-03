@@ -159,6 +159,17 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 고칠 수 있는 때: 자가진단 **또는** 설계도가 열려 있고, 설계도 제출 전. 서버 `save_weak` 도 `diag_open or design_open` 로 바꿈 (SQL: 목표부위_설계도에서도_수정.sql).
 - 최종 제출 전에 목표 부위·이유(10자 이상)가 비어 있으면 빈칸 목록에 같이 나옴 (화면 검사만, 서버 submit_design 은 그대로).
 
+## 5-10. 설계도 사양 변경 (2026-12-03 교사 사양서) — 5-9 를 대체
+- **목표·근거는 동작마다**: 맨 위 목표 부위 카드·고정 줄(.pin)·진단 결과 단계의 목표 부위 입력을 모두 없앰. 동작 카드 '1 목표와 근거'에 목표 부위(`area`)·종류(`kind` 보완/향상)·근거 3칸(`situation`·`evidence`·`link`)을 적는다 (`src/lib/weak.js`). weaknesses 표·save_weak 은 남아 있지만 새 앱은 쓰지 않음. 진단 결과 단계는 보기만(자가진단을 마치면 완료).
+- 설계도 화면 '📊 내 진단 결과 보기'(`ResultSummary`, `<details class="dsum">` — .card·입력칸을 넣지 말 것: 거울 칸 순서).
+- **사용 근육**: `muscles` 배열(2칸 필수 + 추가, 최대 4). `muscle`(합친 글)은 호환용으로 같이 저장. 2개 미만이면 제출 불가, 임시저장 때 경고.
+- **안전**: 비어도 제출됨. 칸 아래·임시저장·제출 확인 창에 "안전 칸이 비어 있으면 이 동작은 △ 처리됩니다".
+- **러닝은 선택**: `runOn`(없던 예전 설계도는 runDist>0 이면 켬), `runMode` 'm'|'분', `runDist`/`runMin`, `runWhere`. 하이록스식은 방식 자체에 달리기 포함.
+- **장소에 자리 정하기는 서킷·하이록스식만** (`PLACE_FORMATS`). 포타임·AMRAP·EMOM·타바타는 "모두 자기 자리에서 같은 시계에 맞춰 동시에" 안내(`TOGETHER_NOTE`).
+- **채점**: ②③ 은 동작마다 표시(`scores.marks` {muscle:[ok|vague|empty], form:[ok|tri|x]}, `admin_save_marks`). 표시 전에는 자동 판정(점선 테두리). 표시를 센 값이 추천 점수. ① 은 동작별 근거 3칸 기준, ⑤ 는 러닝을 뺀 4요소. 환산표는 그대로.
+- 진행 현황의 '목표 부위' ✓ 는 설계도 5동작 모두 목표 부위·종류를 골랐는지(admin_overview). 설계도 내보내기 열이 동작별 목표부위·종류·근거 3칸으로 바뀜.
+- SQL: 설계도사양_1203.sql (scores.marks, design_errors, admin_overview, admin_save_marks).
+
 ## 6. 설계도 화면 보안 (PRD)
 
 `DesignStep.jsx`

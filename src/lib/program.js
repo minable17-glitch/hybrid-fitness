@@ -19,6 +19,7 @@ export const FORMATS = {
     fields: ['rounds', 'restMove', 'restRound'], amounts: true, runWhere: ROUND_RUN,
   },
   fortime: {
+    together: true,
     good: '같은 프로그램을 다음 시간에 또 해서, 걸린 시간이 줄었는지 비교하기 좋아요.',
     steps: ['몇 라운드 할지 정해요. 보통 2~4라운드예요.', '정해진 휴식 없이 최대한 빨리 해요. 힘들면 스스로 잠깐 쉬어도 돼요.', '시간 제한 안에 다 끝내면, 걸린 시간이 내 기록이에요.'],
     start: '처음이면 2라운드, 시간 제한 10~12분으로 시작해 보세요.',
@@ -28,6 +29,7 @@ export const FORMATS = {
     fields: ['rounds', 'cap'], amounts: true, runWhere: ROUND_RUN,
   },
   amrap: {
+    together: true,
     good: '시간이 정해져 있어 수업 시간에 맞추기 쉽고, 내 속도로 할 수 있어요.',
     steps: ['전체 시간을 정해요. 예를 들어 10분.', '1번 동작부터 5번까지 하고, 다시 1번부터 계속 반복해요.', '시간이 끝났을 때 "몇 라운드 + 몇 동작" 했는지가 내 기록이에요.'],
     start: '처음이면 8~10분, 동작마다 횟수는 조금 적게 정해 보세요.',
@@ -37,6 +39,7 @@ export const FORMATS = {
     fields: ['min'], amounts: true, runWhere: ['시작 전', '마지막'],
   },
   emom: {
+    together: true,
     good: '쉬는 시간이 저절로 생겨서 자세를 끝까지 지키기 좋아요.',
     steps: ['전체 시간과 간격을 정해요. 보통 1분 간격이에요.', '간격이 시작되면 그 차례 동작을 정한 횟수만큼 하고, 남은 시간은 쉬어요.', '다음 간격에는 다음 동작을 해요. 5번까지 하면 다시 1번부터.'],
     start: '처음이면 10분, 1분 간격, 30~40초 안에 끝낼 수 있는 횟수로 정해요.',
@@ -46,6 +49,7 @@ export const FORMATS = {
     fields: ['min', 'every'], amounts: true, runWhere: ['시작 전', '마지막'],
   },
   tabata: {
+    together: true,
     good: '짧은 시간에 심장을 빨리 뛰게 해요. 순발력과 심폐지구력에 좋아요.',
     steps: ['운동 시간·휴식 시간·몇 번 할지 정해요. 기본은 20초 운동, 10초 휴식, 10번이에요.', '운동 시간에는 최대한 많이, 휴식 시간에는 완전히 쉬어요.', '동작은 1번 → 5번 차례로 돌아가요. 횟수는 따로 안 정해요.'],
     start: '처음이면 운동 20초·휴식 10~20초, 8~10번이 알맞아요.',
@@ -76,6 +80,7 @@ export const FIELDS = {
   every: { label: '간격', unit: '분', min: 1, max: 3, def: 1, help: '몇 분마다 새 동작을 시작할지', presets: [1, 2, 3] },
   work: { label: '운동', unit: '초', min: 10, max: 60, def: 20, help: '한 번 운동하는 시간', presets: [20, 30, 40, 45] },
   rest: { label: '휴식', unit: '초', min: 5, max: 60, def: 10, help: '한 번 쉬는 시간', presets: [10, 15, 20, 30] },
+  runMin: { label: '러닝 시간', unit: '분', min: 1, max: 30, def: 3, help: '정한 시간 동안 내 속도로 달려요', presets: [2, 3, 5, 10] },
   runM: { label: '한 번 달리기', unit: 'm', min: 50, max: 400, def: 200, help: '동작 앞마다 달리는 거리', presets: [100, 200, 300, 400] },
 };
 // 타바타는 '몇 번'(운동+휴식 한 쌍)이라 설명·추천값이 다름
@@ -91,6 +96,16 @@ export const RUN_WHERE_INFO = {
   '시작 전': '프로그램 시작 전에 한 번 (준비 운동처럼)',
   '마지막': '프로그램 맨 끝에 한 번 (마무리)',
 };
+
+/**
+ * 장소에 자리 정하기는 '자리를 옮겨 다니는' 방식만:
+ *  - 서킷: 스테이션을 차례로 돌아요 / 하이록스: 달리기 구간과 스테이션 구역을 오가요
+ *  - 포타임·AMRAP·EMOM·타바타(크로스핏식): 모두 자기 자리에 도구를 두고, 같은 시계에 맞춰 같은 동작을 동시에 해요 → 자리 배치 없음
+ */
+export const PLACE_FORMATS = ['circuit', 'race'];
+export const TOGETHER_NOTE = '모두 자기 자리에 필요한 도구를 두고, 같은 시계에 맞춰 같은 동작을 동시에 해요. 동작마다 자리를 옮기지 않아서 장소 배치는 하지 않아요.';
+/** 러닝을 넣었는지 (선택 항목). 하이록스식은 방식 자체에 달리기가 있음 */
+export const runIsOn = (g) => (typeof g.runOn === 'boolean' ? g.runOn : Number(g.runDist) > 0);
 
 /** 장소 — 동작 자리(스테이션) 배치용. 배치는 선택 사항(제출 조건 아님) */
 export const PLACES = {
@@ -136,22 +151,26 @@ export function timeline(g, runSec) {
   const work = (m, extra = {}) => ({ kind: 'work', label: m.name || `동작 ${m.i + 1}`, sub: amountTxt(m), dur: m.mode === '초' && num(m.val) > 0 ? num(m.val) : null, est: moveSec(m), area: m.area, ...extra });
   const rest = (s, label = '휴식') => (s > 0 ? { kind: 'rest', label, sub: `${s}초`, dur: s, est: s } : null);
   const run = (d) => (d > 0 ? { kind: 'run', label: '러닝', sub: `${d}m`, dur: null, est: Math.round(d * pace) } : null);
+  const runT = (mn) => (mn > 0 ? { kind: 'run', label: '러닝', sub: `${mn}분`, dur: mn * 60, est: mn * 60 } : null);
   const push = (s) => { if (s) segs.push(s); };
-  const runD = num(g.runDist) > 0 ? num(g.runDist) : 0;
-  const where = RUN_WHERE_ALIAS[g.runWhere] || g.runWhere;
-  if (f !== 'race' && where === '시작 전') push(run(runD));
+  const on = f !== 'race' && runIsOn(g);
+  const byTime = g.runMode === '분';
+  const runAmt = on ? (byTime ? (num(g.runMin) > 0 ? num(g.runMin) : 0) : (num(g.runDist) > 0 ? num(g.runDist) : 0)) : 0;
+  const runSeg = () => (byTime ? runT(runAmt) : run(runAmt));
+  const where = on ? RUN_WHERE_ALIAS[g.runWhere] || g.runWhere : '';
+  if (f !== 'race' && where === '시작 전') push(runSeg());
   if (f === 'circuit' || f === 'fortime') {
     const R = Math.max(1, P('rounds'));
     for (let r = 0; r < R; r++) {
-      if (where === '라운드 시작') push(run(runD));
+      if (where === '라운드 시작') push(runSeg());
       ms.forEach((m, k) => {
         push(work(m, { round: r + 1 }));
         if (k < ms.length - 1) {
-          if (where === '동작 사이') push(run(runD));
+          if (where === '동작 사이') push(runSeg());
           if (f === 'circuit') push(rest(P('restMove')));
         }
       });
-      if (where === '라운드 끝') push(run(runD));
+      if (where === '라운드 끝') push(runSeg());
       if (f === 'circuit' && r < R - 1) push(rest(P('restRound'), '라운드 휴식'));
     }
   } else if (f === 'amrap') {
@@ -165,7 +184,7 @@ export function timeline(g, runSec) {
   } else if (f === 'race') {
     ms.forEach((m) => { push(run(P('runM'))); push(work(m)); });
   }
-  if (f !== 'race' && where === '마지막') push(run(runD));
+  if (f !== 'race' && where === '마지막') push(runSeg());
   const sum = segs.reduce((t, s) => t + (s.est || 0), 0);
   const cap = f === 'fortime' || f === 'race' ? P('cap') * 60 : null;
   return { format: f, segs, total: Math.round(cap ? Math.min(sum, cap) : sum), raw: Math.round(sum), cap };
@@ -185,10 +204,13 @@ export function programErrors(g) {
     const lb = `동작 ${i + 1}`;
     const blank = (v) => String(v ?? '').trim() === '';
     if (blank(m.name)) e.push(`${lb} 동작명`);
-    if (!MOVE_AREAS.some((a) => a.key === m.area)) e.push(`${lb} 부위`);
-    if (blank(m.muscle)) e.push(`${lb} 사용 근육`);
+    if (!MOVE_AREAS.some((a) => a.key === m.area)) e.push(`${lb} 목표 부위`);
+    if (m.kind !== '보완' && m.kind !== '향상') e.push(`${lb} 보완/향상`);
+    if (blank(m.situation)) e.push(`${lb} 근거 ① 상황`);
+    if (blank(m.evidence)) e.push(`${lb} 근거 ② 증거`);
+    if (blank(m.link)) e.push(`${lb} 근거 ③ 연결`);
+    if (muscleN(m) < 2) e.push(`${lb} 사용 근육 (2개 이상)`);
     if (blank(m.posture)) e.push(`${lb} 정확한 자세`);
-    if (blank(m.safety)) e.push(`${lb} 안전 유의사항`);
     if (blank(m.daily)) e.push(`${lb} 일상 활용`);
     if (F.amounts && !(num(m.val) > 0)) e.push(`${lb} 횟수/시간`);
     if (!(num(m.order) >= 1)) e.push(`${lb} 순서`);
@@ -199,11 +221,21 @@ export function programErrors(g) {
     const v = num(g[k]), d = FIELDS[k];
     if (!(v >= d.min && v <= d.max)) e.push(`${d.label} (${d.min}~${d.max}${d.unit})`);
   }
-  if (f !== 'race') {
-    if (!(num(g.runDist) > 0)) e.push('러닝 거리');
+  if (f !== 'race' && runIsOn(g)) {
+    if (g.runMode === '분') { if (!(num(g.runMin) >= FIELDS.runMin.min && num(g.runMin) <= FIELDS.runMin.max)) e.push('러닝 시간 (1~30분)'); }
+    else if (!(num(g.runDist) > 0)) e.push('러닝 거리');
     if (!F.runWhere.includes(RUN_WHERE_ALIAS[g.runWhere] || g.runWhere)) e.push('러닝 위치');
   }
   return e;
+}
+
+const muscleN = (m) => (Array.isArray(m.muscles) ? m.muscles : String(m.muscle ?? '').split(/[,，、·/]/)).filter((x) => String(x ?? '').trim()).length;
+
+/** 제출은 되지만 알려 줄 것 — 안전 칸이 비면 그 동작은 채점에서 △ */
+export function moveWarnings(g) {
+  const w = [];
+  g.moves.forEach((m, i) => { if (!String(m.safety ?? '').trim()) w.push(`동작 ${i + 1} 안전 유의사항이 비어 있어요 → 이 동작은 △ 처리돼요`); });
+  return w;
 }
 
 /** 지금 형식에서 고칠 만한 점 (제출은 막지 않음) */
@@ -238,6 +270,7 @@ export function timelineSummary(g) {
     tabata: `${P('work')}초 운동 / ${P('rest')}초 휴식 × ${P('rounds')}`,
     race: `${P('runM')}m 달리기 × ${MOVE_COUNT} · 제한 ${P('cap')}분`,
   };
-  const run = f === 'race' ? '' : g.runDist ? ` · 러닝 ${g.runDist}m (${g.runWhere || '위치 미정'})` : '';
+  const amt = g.runMode === '분' ? (g.runMin ? `${g.runMin}분` : '') : (g.runDist ? `${g.runDist}m` : '');
+  const run = f === 'race' ? '' : runIsOn(g) ? ` · 러닝 ${amt || '?'} (${g.runWhere || '위치 미정'})` : ' · 러닝 없음';
   return `${F.name} — ${parts[f]}${run}`;
 }

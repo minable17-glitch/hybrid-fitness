@@ -187,7 +187,7 @@ function MirrorView({ studentNo, onClose }) {
               <div className="app-main mirror-inner">
                 <DesignStep studentNo={st.studentNo} preview mirror
                   design={{ data: normalizeDesign(raw), status: saved?.status === '제출' ? '제출' : '작성 중', submittedAt: saved?.submittedAt }}
-                  weak={{ areas: m.weak?.areas || [], reason: m.weak?.reason || '' }} runSec={st.runSec}
+                  runSec={st.runSec}
                   settings={{ designOpen: true }} onChange={() => {}} onSubmit={async () => ({})} onSaveNow={() => {}} showToast={() => {}} />
               </div>
             </div>

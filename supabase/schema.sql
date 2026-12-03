@@ -124,8 +124,12 @@ create table if not exists scores (
   design_sum int, design_score int,
   perf1 text not null default '', perf2 text not null default '',  -- '2','1','0','미참여',''
   perf_score int, total int,
+  marks jsonb not null default '{}',     -- ②③ 동작별 표시 {muscle:['ok'|'vague'|'empty'], form:['ok'|'tri'|'x']}
   updated_at timestamptz not null default now()
 );
+
+-- 채점 ②③ 동작별 표시 (2026-12-03) — 예전 스키마로 만든 DB도 맞춤
+alter table scores add column if not exists marks jsonb not null default '{}';   -- {muscle:[5], form:[5]} 교사의 동작별 표시
 
 -- 설계 채점이 6항목 → 5항목(각 2점)으로 바뀜 (예전 스키마로 만든 DB도 맞춤)
 alter table scores alter column items set default array[null, null, null, null, null]::int[];
@@ -196,6 +200,8 @@ declare
   needs_amount boolean;
   fld record;
   v numeric;
+  nm int;
+  run_on boolean;
 begin
   if f not in ('circuit', 'fortime', 'amrap', 'emom', 'tabata', 'race') then
     e := e || '훈련 방식'::text;
@@ -206,10 +212,21 @@ begin
     m := coalesce(d -> 'moves' -> i, '{}'::jsonb);
     lb := '동작 ' || (i + 1);
     if coalesce(trim(m ->> 'name'), '') = '' then e := e || (lb || ' 동작명'); end if;
-    if coalesce(m ->> 'area', '') not in ('push', 'pull', 'core', 'legEnd', 'legPow') then e := e || (lb || ' 부위'); end if;
-    if coalesce(trim(m ->> 'muscle'), '') = '' then e := e || (lb || ' 사용 근육'); end if;
+    -- 2026-12-03: 목표 부위·종류(보완/향상)·근거 3칸을 동작마다 적음 (맨 위 목표 부위 카드는 없앰)
+    if coalesce(m ->> 'area', '') not in ('push', 'pull', 'core', 'legEnd', 'legPow') then e := e || (lb || ' 목표 부위'); end if;
+    if coalesce(m ->> 'kind', '') not in ('보완', '향상') then e := e || (lb || ' 보완/향상'); end if;
+    if coalesce(trim(m ->> 'situation'), '') = '' then e := e || (lb || ' 근거 ① 상황'); end if;
+    if coalesce(trim(m ->> 'evidence'), '') = '' then e := e || (lb || ' 근거 ② 증거'); end if;
+    if coalesce(trim(m ->> 'link'), '') = '' then e := e || (lb || ' 근거 ③ 연결'); end if;
+    -- 사용 근육 2개 이상 (칸 여러 개 muscles, 예전 설계도는 muscle 한 칸을 쉼표·가운뎃점으로 나눠 셈)
+    if jsonb_typeof(m -> 'muscles') = 'array' then
+      select count(*) into nm from jsonb_array_elements_text(m -> 'muscles') x where trim(x) <> '';
+    else
+      select count(*) into nm from regexp_split_to_table(coalesce(m ->> 'muscle', ''), '[,，、·/]') x where trim(x) <> '';
+    end if;
+    if nm < 2 then e := e || (lb || ' 사용 근육 (2개 이상)'); end if;
     if coalesce(trim(m ->> 'posture'), '') = '' then e := e || (lb || ' 정확한 자세'); end if;
-    if coalesce(trim(m ->> 'safety'), '') = '' then e := e || (lb || ' 안전 유의사항'); end if;
+    -- 안전 유의사항은 비어도 제출됨 (채점에서 그 동작은 △)
     if coalesce(trim(m ->> 'daily'), '') = '' then e := e || (lb || ' 일상 활용'); end if;
     if needs_amount and coalesce(try_num(m ->> 'val'), 0) <= 0 then e := e || (lb || ' 횟수/시간'); end if;
     o := try_num(m ->> 'order');
@@ -234,8 +251,12 @@ begin
       e := e || (fld.label || ' (' || fld.lo || '~' || fld.hi || fld.unit || ')');
     end if;
   end loop;
-  if f <> 'race' then
-    if coalesce(try_num(d ->> 'runDist'), 0) <= 0 then e := e || '러닝 거리'::text; end if;
+  -- 러닝은 선택 (2026-12-03): runOn 이 없던 예전 설계도는 거리가 있으면 켠 것으로 봄
+  run_on := case when d ? 'runOn' then (d ->> 'runOn') = 'true' else coalesce(try_num(d ->> 'runDist'), 0) > 0 end;
+  if f <> 'race' and run_on then
+    if coalesce(d ->> 'runMode', 'm') = '분' then
+      if coalesce(try_num(d ->> 'runMin'), 0) < 1 or try_num(d ->> 'runMin') > 30 then e := e || '러닝 시간 (1~30분)'::text; end if;
+    elsif coalesce(try_num(d ->> 'runDist'), 0) <= 0 then e := e || '러닝 거리'::text; end if;
     -- 러닝 위치: 서킷·포타임은 라운드 시작 / 라운드 끝 / 동작 사이 (예전 '라운드마다' = 라운드 끝), 나머지는 시작 전 / 마지막
     if not ((f in ('circuit', 'fortime') and coalesce(d ->> 'runWhere', '') in ('라운드 시작', '라운드 끝', '동작 사이', '라운드마다'))
          or (f in ('amrap', 'emom', 'tabata') and coalesce(d ->> 'runWhere', '') in ('시작 전', '마지막'))) then
@@ -689,7 +710,8 @@ begin
       select jsonb_agg(jsonb_build_object(
         'studentNo', r.student_no, 'className', r.class_name, 'number', r.number, 'name', r.name,
         'runText', r.run_text, 'runSec', r.run_sec, 'sex', r.sex, 'hasPin', r.pin_hash is not null,
-        'diag', coalesce(d.done, false), 'measure', coalesce(m.done, false), 'weak', coalesce(w.done, false),
+        'diag', coalesce(d.done, false), 'measure', coalesce(m.done, false), 'weak', coalesce((select count(*) = 5 from jsonb_array_elements(case when jsonb_typeof(g.data -> 'moves') = 'array' then g.data -> 'moves' else '[]'::jsonb end) mv
+                          where mv ->> 'area' in ('push', 'pull', 'core', 'legEnd', 'legPow') and mv ->> 'kind' in ('보완', '향상')), false),
         'designStatus', g.status, 'submittedAt', g.submitted_at, 'estMin', g.est_min,
         'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0), 'maxDelta', coalesce(l.max_delta, 0),
         'score', case when sc.student_no is null then null else to_jsonb(sc) - 'student_no' end
@@ -763,6 +785,26 @@ begin
 end;
 $$;
 grant execute on function admin_save_score(text, int[], boolean) to anon, authenticated;
+
+-- 채점 ②③ 동작별 표시 저장 (2026-12-03). 점수(items)는 admin_save_score 로 따로 저장
+create or replace function admin_save_marks(p_student_no text, p_marks jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v jsonb;
+begin
+  perform assert_teacher();
+  if not exists (select 1 from roster where student_no = p_student_no) then raise exception '명렬표에 없는 학번이에요'; end if;
+  v := jsonb_build_object(
+    'muscle', (select jsonb_agg(case when x in ('ok', 'vague', 'empty') then to_jsonb(x) else 'null'::jsonb end order by i)
+               from generate_series(0, 4) i, lateral (select p_marks -> 'muscle' ->> i as x) t),
+    'form', (select jsonb_agg(case when x in ('ok', 'tri', 'x') then to_jsonb(x) else 'null'::jsonb end order by i)
+             from generate_series(0, 4) i, lateral (select p_marks -> 'form' ->> i as x) t));
+  insert into scores (student_no, marks) values (p_student_no, v)
+  on conflict (student_no) do update set marks = excluded.marks, updated_at = now();
+  return (select to_jsonb(s) - 'student_no' from scores s where student_no = p_student_no);
+end;
+$$;
+grant execute on function admin_save_marks(text, jsonb) to anon, authenticated;
 
 create or replace function admin_save_perf(p_student_no text, p_p1 text, p_p2 text) returns jsonb
 language plpgsql security definer set search_path = public as $$

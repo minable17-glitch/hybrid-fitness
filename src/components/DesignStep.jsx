@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, MIN_REASON, TEXTBOOK_LINKS, TEXTBOOK_SCENES, areaName, moveAreaName } from '../lib/content';
-import { designErrors, moveLabel, weakShare, fmtSec, fmtTime } from '../lib/design';
-import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS } from '../lib/program';
+import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCENES } from '../lib/content';
+import { designErrors, moveLabel, weakShare, fmtSec, fmtTime, joinMuscles, muscleCount, MUSCLE_MAX } from '../lib/design';
+import { WEAK_KINDS, REASON_PARTS, REASON_SOURCES, targetAreas } from '../lib/weak';
+import { ResultSummary } from './StudentSteps';
+import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, PLACE_FORMATS, TOGETHER_NOTE } from '../lib/program';
 import { NumStep, OrderList, PlaceMap, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
@@ -11,7 +13,7 @@ import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS, LIVE_PING_MS 
 import { Modal } from './ui';
 
 const awayKey = (no) => `hybrid_away_${no}`;
-const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'cap', 'min', 'every', 'work', 'rest', 'runM'];
+const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'work', 'rest', 'runM'];
 
 /**
  * 설계도 화면 보안 (PRD):
@@ -145,7 +147,7 @@ function useFocusTrap(on, onBlocked) {
   }, [on]);
 }
 
-export default function DesignStep({ studentNo, design, weak, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror, onWeakChange, weakEditable }) {
+export default function DesignStep({ studentNo, design, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror, diag }) {
   const submitted = design.status === '제출';
   // 미리보기(교사)는 열기/닫기와 상관없이 눌러 볼 수 있게 — 저장·기록은 하지 않음
   const editable = (preview || !!settings.designOpen) && !submitted;
@@ -230,7 +232,35 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
       onChange={(e) => set(path, e.target.value)} />
   );
 
-  const share = weakShare(g, weak.areas);
+  const share = weakShare(g, []);
+  const targets = targetAreas(g);
+  const warns = moveWarnings(g);
+  const placeOn = PLACE_FORMATS.includes(formatOf(g));
+  const runOn = runIsOn(g);
+  function setMuscle(i, k, value, prev) {
+    const next = structuredClone(g);
+    const list = next.moves[i].muscles.slice();
+    if (value === null) list.splice(k, 1); else list[k] = value;
+    while (list.length < 2) list.push('');
+    next.moves[i].muscles = list;
+    next.moves[i].muscle = joinMuscles(list);
+    if (typeof value === 'string' && !preview) {
+      const delta = value.length - String(prev ?? '').length;
+      if (delta >= (settings.suspiciousChars || 20)) appendLog({ type: 'paste', field: `동작 ${i + 1} 사용 근육`, at: Date.now(), delta });
+    }
+    onChange(next);
+  }
+  // 임시저장: 저장은 하되, 근육 1칸·안전 빈칸은 알려 줌
+  function saveNow() {
+    onSaveNow();
+    const few = g.moves.map((m, i) => (muscleCount(m) === 1 ? `동작 ${i + 1} 사용 근육: 2개 이상 적어주세요` : null)).filter(Boolean);
+    if (few.length || warns.length) {
+      setDialog({ title: '저장했어요. 확인할 점이 있어요', body: <>
+        {few.length > 0 && <div className="msg msg-warn"><b>근육은 2개 이상 적어야 제출할 수 있어요.</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{few.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+        {warns.length > 0 && <div className="msg msg-warn"><b>안전 칸이 비어 있으면 이 동작은 △ 처리됩니다.</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{warns.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+      </> });
+    }
+  }
   const f = formatOf(g), F = FORMATS[f];
   const tl = timeline(g, runSec);
   const over = tl.total > WARN_MIN * 60;
@@ -238,7 +268,8 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
   const orders = g.moves.map((m) => Number(m.order)).filter((n) => n >= 1);
   const dup = new Set(orders).size !== orders.length;
   const runWhere = RUN_WHERE_ALIAS[g.runWhere] || g.runWhere;
-  const runText = f === 'race' ? `동작 앞마다 ${g.runM || '?'}m` : Number(g.runDist) > 0 ? `러닝 ${g.runDist}m${runWhere ? ` · ${runWhere}` : ''}` : '';
+  const runAmt = g.runMode === '분' ? (Number(g.runMin) > 0 ? `${g.runMin}분` : '') : (Number(g.runDist) > 0 ? `${g.runDist}m` : '');
+  const runText = f === 'race' ? `동작 앞마다 ${g.runM || '?'}m` : runOn && runAmt ? `러닝 ${runAmt}${runWhere ? ` · ${runWhere}` : ''}` : '';
   // 교과서를 위에 붙이면 내용이 아래로 밀리므로, 누른 칸이 화면에서 같은 자리에 있게 스크롤을 맞춤
   function openTb(area, src, el) {
     tbAnchor.current = el ? { el, top: el.getBoundingClientRect().top } : null;
@@ -250,24 +281,8 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
     onChange(next);
   }
 
-  // 목표 부위·선택 이유 — 진단 결과 단계와 같은 값을 여기서도 고침
-  const canWeak = !!onWeakChange && !!weakEditable && !submitted;
-  const rlen = String(weak.reason || '').trim().length;
-  function setWeak(next, prevReason) {
-    if (!canWeak) return;
-    if (!preview && next.reason !== prevReason) {
-      const delta = String(next.reason).length - String(prevReason ?? '').length;
-      if (delta >= (settings.suspiciousChars || 20)) appendLog({ type: 'paste', field: '목표 부위 선택 이유', at: Date.now(), delta });
-    }
-    onWeakChange(next);
-  }
-
   function askSubmit() {
-    const errs = [
-      ...(weak.areas.length === 1 ? [] : ['목표 부위']),
-      ...(rlen >= MIN_REASON ? [] : [`목표 부위 선택 이유 (${MIN_REASON}자 이상)`]),
-      ...designErrors(g),
-    ];
+    const errs = designErrors(g);
     if (errs.length) {
       setDialog({ title: '아직 비어 있는 칸이 있어요', body: <ul>{errs.map((x) => <li key={x}>{x}</li>)}</ul> });
       return;
@@ -277,6 +292,7 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
       body: <>
         <p>제출하면 선생님이 풀어 주기 전까지 <b>고칠 수 없어요.</b></p>
         {over && <div className="msg msg-warn">예상 시간이 {WARN_MIN}분을 넘어요. 그래도 제출할까요?</div>}
+        {warns.length > 0 && <div className="msg msg-warn"><b>안전 칸이 비어 있으면 이 동작은 △ 처리됩니다.</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{warns.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       </>,
       buttons: [
         { label: '더 고칠래요', cls: 'btn-outline', onClick: () => setDialog(null) },
@@ -303,72 +319,89 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
 
   return (
     <div ref={boxRef} data-mirror-root className={showTb ? 'tb-docked' : ''}>
-      {tb && <TextbookPanel key={tb.n} weakAreas={weak.areas} startArea={tb.area} startSrc={tb.src} onClose={() => setTb(null)} />}
-      <div className="pin"><b>목표 부위:</b> {weak.areas.map(areaName).join(', ') || '-'} · 목표 부위 동작 <b>{share.hit}개 / {share.total}개</b><br /><b>이유:</b> {weak.reason}</div>
+      {tb && <TextbookPanel key={tb.n} weakAreas={targets} startArea={tb.area} startSrc={tb.src} onClose={() => setTb(null)} />}
       {focusOn && <div className="focus-bar" id="focusBar">🔒 집중 모드 · 제출할 때까지 뒤로가기·링크·새로고침이 막혀요</div>}
       {submitted && <div className="msg msg-ok">제출 완료 ({fmtTime(design.submittedAt)}). 고치려면 선생님께 잠금 해제를 요청하세요.</div>}
       {!preview && !submitted && !settings.designOpen && <div className="msg msg-warn">지금은 설계도 작성 시간이 아니에요. 선생님이 열어 주면 작성할 수 있어요. (보는 것은 가능)</div>}
       <div className="card">
         <h2>하이브리드 체력 프로그램 설계도</h2>
         <button type="button" className="btn btn-outline btn-sm" style={{ float: 'right' }} onClick={(e) => openTb(null, null, e.currentTarget)} id="dtextbook">📖 교과서 보기</button>
-        <p className="muted" style={{ margin: 0 }}>동작 5개를 직접 적고, 동작마다 부위를 골라요. 목표 부위와 같은 동작은 배경색이 칠해져요. 이 화면은 붙여넣기가 안 되고, 나갔다 오면 기록돼요.</p>
+        <p className="muted" style={{ margin: 0 }}>동작 5개를 직접 적어요. <b>동작마다</b> 목표 부위와 그 근거를 먼저 적고, 동작 내용을 채워요. 이 화면은 붙여넣기가 안 되고, 나갔다 오면 기록돼요.</p>
+        <p className="muted" style={{ margin: '6px 0 0' }}>{REASON_SOURCES}</p>
       </div>
-
-      <div className="card" id="weakCard">
-        <h2>목표 부위</h2>
-        <p className="muted" style={{ marginTop: 0 }}>진단 결과에서 고른 목표 부위와 이유예요. 설계하면서 생각이 바뀌면 여기서 바로 고쳐도 돼요. 진단 결과 화면과 같은 내용이에요.</p>
-        <div className="grid2 weak-grid">
-          <div className="field"><label htmlFor="dwtarget">목표 부위</label>
-            <select id="dwtarget" value={weak.areas[0] || ''} disabled={!canWeak}
-              onChange={(e) => setWeak({ areas: e.target.value ? [e.target.value] : [], reason: weak.reason }, weak.reason)}>
-              <option value="">선택</option>
-              {MOVE_AREAS.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
-            </select>
-          </div>
-          <div className="field"><label htmlFor="dwreason">선택 이유</label>
-            <textarea id="dwreason" rows={3} value={weak.reason || ''} disabled={!canWeak} autoComplete="off" spellCheck={false}
-              placeholder="측정 기록, 평균 대비 위치, 자가진단 중 무엇을 보고 골랐나요?"
-              onChange={(e) => setWeak({ areas: weak.areas, reason: e.target.value }, weak.reason)} />
-            <div className={`muted ${rlen < MIN_REASON ? 'warn-text' : ''}`}>{rlen < MIN_REASON ? `조금 더 자세히 적어 주세요 (${rlen}/${MIN_REASON}자 이상)` : `${rlen}자`}</div>
-          </div>
-        </div>
-      </div>
+      {diag && <ResultSummary {...diag} />}
 
       <div className="card share" id="share">
         <div className="row between">
-          <b>목표 부위 동작</b>
-          <span className={`big ${share.hit ? 'hit' : ''}`}>{share.hit}개<span className="muted"> / {share.total}개</span></span>
+          <b>동작별 목표 부위</b>
+          <span className="muted">{share.total - g.moves.filter((m) => !m.area).length}개 / {share.total}개 고름</span>
         </div>
         <div className="share-bar" aria-hidden="true">
-          {g.moves.map((m, i) => <i key={i} className={!m.area ? 'empty' : weak.areas.includes(m.area) ? 'hit' : 'fill'} />)}
+          {g.moves.map((m, i) => <i key={i} className={!m.area ? 'empty' : 'fill'} />)}
         </div>
         <div className="chips" style={{ marginTop: 8 }}>
           {MOVE_AREAS.map((a) => (
-            <span key={a.key} className={`chip static ${weak.areas.includes(a.key) ? 'on' : ''}`}>{a.name} {share.counts[a.key]}</span>
+            <span key={a.key} className={`chip static ${share.counts[a.key] ? 'on' : ''}`}>{a.name} {share.counts[a.key]}</span>
           ))}
         </div>
       </div>
 
       {g.moves.slice(0, MOVE_COUNT).map((m, i) => {
-        const hit = m.area && weak.areas.includes(m.area);
         const lb = moveLabel(i);
+        const mN = muscleCount(m);
+        const tbSrc = m.area && TEXTBOOK_SCENES[m.area] ? TEXTBOOK_LINKS.scene(TEXTBOOK_SCENES[m.area][0][1], TEXTBOOK_SCENES[m.area][0][2]) : null;
         return (
-          <div className={`card move ${hit ? 'hit' : m.area ? '' : 'other'}`} key={i} data-move={i}>
-            <h3>{hit && <span className="tag hit">목표 부위</span>}{lb}{m.area ? ` · ${moveAreaName(m.area)}` : ''}
-              <button type="button" className="btn btn-outline btn-sm mv-tb" onClick={(e) => openTb(m.area || null, m.area && TEXTBOOK_SCENES[m.area] ? TEXTBOOK_LINKS.scene(TEXTBOOK_SCENES[m.area][0][1], TEXTBOOK_SCENES[m.area][0][2]) : null, e.currentTarget)} data-mvtb={i}>📖 교과서 보며 쓰기</button></h3>
+          <div className={`card move ${m.area ? '' : 'other'}`} key={i} data-move={i}>
+            <h3>{lb}{m.name ? ` · ${m.name}` : ''}
+              <button type="button" className="btn btn-outline btn-sm mv-tb" onClick={(e) => openTb(m.area || null, tbSrc, e.currentTarget)} data-mvtb={i}>📖 교과서 보며 쓰기</button></h3>
+
+            <div className="mv-sec"><span className="mv-sec-n">1</span> 목표와 근거 <span className="muted">이 동작으로 어느 부위를, 왜 키우나요?</span></div>
             <div className="grid2">
-              <div className="field"><label>부위</label>
+              <div className="field"><label>목표 부위</label>
                 <select value={m.area || ''} disabled={!editable} data-d={`moves.${i}.area`} onChange={(ev) => set(`moves.${i}.area`, ev.target.value)}>
                   <option value="">선택</option>
-                  {MOVE_AREAS.map((a) => <option key={a.key} value={a.key}>{a.name}{weak.areas.includes(a.key) ? ' (목표)' : ''}</option>)}
+                  {MOVE_AREAS.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
                 </select>
               </div>
-              <div className="field"><label>동작명</label>{text(`moves.${i}.name`, `${lb} 동작명`, m.name)}</div>
+              <div className="field"><label>종류</label>
+                <div className="kind-row" role="radiogroup" aria-label={`${lb} 목표 종류`}>
+                  {WEAK_KINDS.map((k) => (
+                    <button key={k.key} type="button" role="radio" aria-checked={m.kind === k.key} className={`rwbtn ${m.kind === k.key ? 'on' : ''}`}
+                      disabled={!editable} data-kind={`${i}-${k.key}`} onClick={() => set(`moves.${i}.kind`, k.key)}>
+                      <b>{k.key}</b><small>{k.desc}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div className="field"><label>사용 근육</label>{text(`moves.${i}.muscle`, `${lb} 사용 근육`, m.muscle, false, '어느 근육을 쓰나요? (예: 가슴·삼두)')}</div>
+            <div className="grid3 reason3">
+              {REASON_PARTS.map((p) => (
+                <div className="field" key={p.key}><label>근거 {p.label} <span className="muted">{p.q}</span></label>
+                  {text(`moves.${i}.${p.key}`, `${lb} 근거 ${p.label}`, m[p.key], true, p.ph)}</div>
+              ))}
+            </div>
+
+            <div className="mv-sec"><span className="mv-sec-n">2</span> 동작 내용</div>
+            <div className="field"><label>동작명</label>{text(`moves.${i}.name`, `${lb} 동작명`, m.name)}</div>
+            <div className="field"><label>사용 근육 <span className="muted">2개 이상 (한 칸에 하나씩)</span></label>
+              <div className="muscles">
+                {m.muscles.map((mu, k) => (
+                  <div className="muscle" key={k}>
+                    <span className="muscle-n">근육 {'①②③④'[k]}</span>
+                    <input type="text" value={mu ?? ''} disabled={!editable} autoComplete="off" spellCheck={false} data-d={`moves.${i}.muscles.${k}`}
+                      placeholder={k === 0 ? '예: 가슴(대흉근)' : k === 1 ? '예: 팔 뒤쪽(삼두근)' : '더 쓰는 근육'}
+                      onChange={(ev) => setMuscle(i, k, ev.target.value, mu)} />
+                    {k >= 2 && <button type="button" className="nbtn sm" disabled={!editable} onClick={() => setMuscle(i, k, null)} aria-label={`근육 ${k + 1} 지우기`}>✕</button>}
+                  </div>
+                ))}
+                {m.muscles.length < MUSCLE_MAX && <button type="button" className="btn btn-outline btn-sm" disabled={!editable} onClick={() => setMuscle(i, m.muscles.length, '')} data-addmuscle={i}>+ 추가</button>}
+              </div>
+              {mN === 1 && <div className="warn-text" data-mwarn={i}>2개 이상 적어주세요</div>}
+            </div>
             <div className="grid2">
               <div className="field"><label>정확한 자세</label>{text(`moves.${i}.posture`, `${lb} 정확한 자세`, m.posture, true, '핵심 포인트 (예: 무릎이 발끝을 넘지 않게)')}</div>
-              <div className="field"><label>안전 유의사항</label>{text(`moves.${i}.safety`, `${lb} 안전 유의사항`, m.safety, true, '다칠 수 있는 지점과 예방법 (예: 반동 쓰면 허리 다침)')}</div>
+              <div className="field"><label>안전 유의사항</label>{text(`moves.${i}.safety`, `${lb} 안전 유의사항`, m.safety, true, '다칠 수 있는 지점과 예방법 (예: 반동 쓰면 허리 다침)')}
+                {!String(m.safety || '').trim() && (String(m.posture || '').trim() || String(m.name || '').trim()) && <div className="warn-text" data-swarn={i}>안전 칸이 비어 있으면 이 동작은 △ 처리됩니다</div>}</div>
             </div>
             <div className="field"><label>일상 활용</label>{text(`moves.${i}.daily`, `${lb} 일상 활용`, m.daily, true, '이 힘을 일상 어디에 쓰나요? (예: 무거운 가방 들 때)')}</div>
             <div className="grid2">
@@ -393,7 +426,7 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
 
       <div className="card" id="formatCard">
         <h2>프로그램 구성</h2>
-        <p className="muted" style={{ margin: 0 }}>다섯 단계로 내 프로그램을 만들어요. 고칠 때마다 아래 <b>미리 보기</b>와 <b>예상 시간</b>이 바로 바뀌어요.</p>
+        <p className="muted" style={{ margin: 0 }}>단계대로 내 프로그램을 만들어요. 고칠 때마다 아래 <b>미리 보기</b>와 <b>예상 시간</b>이 바로 바뀌어요.</p>
 
         <div className="pstep"><span className="pstep-n">1</span><b>훈련 방식 고르기</b>
           <button type="button" className="btn btn-outline btn-sm" style={{ marginLeft: 'auto' }} onClick={(e) => openTb(null, TEXTBOOK_LINKS.train, e.currentTarget)}>📖 교과서에서 배우기</button></div>
@@ -414,6 +447,7 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
           <p>👍 <b>이럴 때 좋아요</b> {F.good}</p>
           <p>🌱 <b>처음이라면</b> {F.start}</p>
           <p className="muted">💡 {F.tip}</p>
+          {F.together && <p className="fmt-together" id="togetherNote">📍 <b>자리</b> {TOGETHER_NOTE}</p>}
           {tl.segs.length > 0 && (
             <div className="fmt-mine"><b>내 동작으로 하면</b> {tl.segs.slice(0, 7).map((sg) => `${sg.label}${sg.sub ? ` ${sg.sub}` : ''}`).join(' → ')}{tl.segs.length > 7 ? ' → …' : ''}</div>
           )}
@@ -441,29 +475,51 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
           ))}
         </div>
 
-        <div className="pstep"><span className="pstep-n">4</span><b>러닝 넣기</b></div>
+        <div className="pstep"><span className="pstep-n">4</span><b>러닝 포함</b> <span className="muted pstep-sub">(선택) 넣지 않아도 돼요</span></div>
         {f === 'race' ? (
-          <p className="muted" style={{ margin: 0 }}>하이록스식은 동작 앞마다 {g.runM || '?'}m씩 달려요(3단계에서 정함). 모두 {MOVE_COUNT}번 달려요.</p>
+          <p className="muted" style={{ margin: 0 }}>하이록스식은 방식 자체에 달리기가 들어 있어요. 동작 앞마다 {g.runM || '?'}m씩(3단계에서 정함), 모두 {MOVE_COUNT}번 달려요.</p>
         ) : (
-          <div className="grid2">
-            <NumStep path="runDist" value={g.runDist} disabled={!editable} onSet={(v) => set('runDist', v)}
-              info={{ label: '러닝 거리', unit: 'm', min: 1, max: 5000, def: 200, presets: RUN_PRESETS, help: '운동장 트랙 한 바퀴는 보통 200m예요' }} />
-            <div className="field"><label>러닝 위치 <span className="muted">(언제 달릴까요?)</span></label>
-              <div className="runwhere" role="radiogroup" aria-label="러닝 위치">
-                {F.runWhere.map((x) => (
-                  <button key={x} type="button" role="radio" aria-checked={runWhere === x} className={`rwbtn ${runWhere === x ? 'on' : ''}`}
-                    disabled={!editable} data-runwhere={x} onClick={() => set('runWhere', x)}>
-                    <b>{x}</b><small>{RUN_WHERE_INFO[x]}</small>
-                  </button>
-                ))}
+          <>
+            <button type="button" role="switch" aria-checked={runOn} className={`runtoggle ${runOn ? 'on' : ''}`} disabled={!editable} id="runOn"
+              onClick={() => onChange({ ...structuredClone(g), runOn: !runOn })}>
+              <span className="rt-knob" aria-hidden="true" /> 러닝 포함 {runOn ? '켜짐' : '꺼짐'}
+            </button>
+            {runOn && (
+              <div className="grid2" style={{ marginTop: 10 }}>
+                <div>
+                  <div className="kind-row" role="radiogroup" aria-label="러닝을 무엇으로 정할까요" style={{ marginBottom: 8 }}>
+                    {[['m', '거리로 정하기'], ['분', '시간으로 정하기']].map(([k, label]) => (
+                      <button key={k} type="button" role="radio" aria-checked={(g.runMode || 'm') === k} className={`rwbtn ${(g.runMode || 'm') === k ? 'on' : ''}`}
+                        disabled={!editable} data-runmode={k} onClick={() => onChange({ ...structuredClone(g), runMode: k })}><b>{label}</b></button>
+                    ))}
+                  </div>
+                  {g.runMode === '분'
+                    ? <NumStep path="runMin" value={g.runMin} disabled={!editable} onSet={(v) => set('runMin', v)} info={fieldInfo(f, 'runMin')} />
+                    : <NumStep path="runDist" value={g.runDist} disabled={!editable} onSet={(v) => set('runDist', v)}
+                      info={{ label: '러닝 거리', unit: 'm', min: 1, max: 5000, def: 200, presets: RUN_PRESETS, help: '운동장 트랙 한 바퀴는 보통 200m예요' }} />}
+                </div>
+                <div className="field"><label>러닝 위치 <span className="muted">(언제 달릴까요?)</span></label>
+                  <div className="runwhere" role="radiogroup" aria-label="러닝 위치">
+                    {F.runWhere.map((x) => (
+                      <button key={x} type="button" role="radio" aria-checked={runWhere === x} className={`rwbtn ${runWhere === x ? 'on' : ''}`}
+                        disabled={!editable} data-runwhere={x} onClick={() => set('runWhere', x)}>
+                        <b>{x}</b><small>{RUN_WHERE_INFO[x]}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            )}
+          </>
         )}
 
-        <div className="pstep"><span className="pstep-n">5</span><b>장소에 자리 정하기</b> <span className="muted pstep-sub">(선택) 어디서 어떻게 이동할지 그려 봐요</span></div>
-        <PlaceMap g={g} format={f} disabled={!editable} runText={runText}
-          onPlace={({ place, spots }) => onChange({ ...structuredClone(g), place, spots })} />
+        {placeOn && (
+          <>
+            <div className="pstep"><span className="pstep-n">5</span><b>장소에 자리 정하기</b> <span className="muted pstep-sub">(선택) {f === 'race' ? '달리는 길과 스테이션 자리를 그려 봐요' : '스테이션 자리와 도는 순서를 그려 봐요'}</span></div>
+            <PlaceMap g={g} format={f} disabled={!editable} runText={runText}
+              onPlace={({ place, spots }) => onChange({ ...structuredClone(g), place, spots })} />
+          </>
+        )}
       </div>
 
       <div className="card">
@@ -498,7 +554,7 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
 
       {!submitted && (
         <div className="row end">
-          <button className="btn btn-outline" type="button" disabled={!editable} onClick={onSaveNow} id="dsave">임시저장</button>
+          <button className="btn btn-outline" type="button" disabled={!editable} onClick={saveNow} id="dsave">임시저장</button>
           <button className="btn btn-primary" type="button" disabled={!editable || busy} onClick={askSubmit} id="dsubmit">{busy ? '제출 중…' : '최종 제출'}</button>
         </div>
       )}

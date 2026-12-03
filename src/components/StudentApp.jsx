@@ -6,7 +6,8 @@ import {
 } from '../lib/offlineQueue';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { QUESTION_COUNT } from '../lib/content';
-import { normalizeDesign, diagDone, weakDone, estimate, clsLabel } from '../lib/design';
+import { normalizeDesign, diagDone, estimate, clsLabel } from '../lib/design';
+import { targetAreas } from '../lib/weak';
 import { DiagStep, MeasureStep, ResultStep, LibraryStep } from './StudentSteps';
 import DesignStep from './DesignStep';
 import { Modal, useToast, useHeaderHeight } from './ui';
@@ -138,7 +139,7 @@ export default function StudentApp({ student, onLogout }) {
   const done = state && {
     diag: diagDone(state.diag.answers),
     measure: diagDone(state.diag.answers),   // 측정 기록은 선생님이 등록 → 학생은 보기만
-    result: weakDone(state.weak),
+    result: diagDone(state.diag.answers),   // 진단 결과는 보기만 — 목표·근거는 설계도의 동작마다 적음
     library: state.library.viewed,
     design: submitted,
   };
@@ -249,18 +250,17 @@ export default function StudentApp({ student, onLogout }) {
           <MeasureStep vals={state.measure.vals} run={state.run} sex={state.me?.sex} next={nextBtn('result', '진단 결과')} />
         )}
         {step === 'result' && (
-          <ResultStep answers={state.diag.answers} vals={state.measure.vals} run={state.run} sex={state.me?.sex} weak={state.weak}
-            editable={(s.diagOpen || s.designOpen) && !submitted} submitted={submitted} showToast={showToast}
-            onChange={(w) => commit('weak', w)} next={nextBtn('library', '동작 라이브러리')} />
+          <ResultStep answers={state.diag.answers} vals={state.measure.vals} run={state.run} sex={state.me?.sex}
+            next={nextBtn('library', '동작 라이브러리')} />
         )}
         {step === 'library' && (
-          <LibraryStep weakAreas={state.weak.areas} viewed={state.library.viewed}
+          <LibraryStep weakAreas={targetAreas(state.design.data)} viewed={state.library.viewed}
             onViewed={() => commit('library', { viewed: true })} next={nextBtn('design', '설계도 작성')} />
         )}
         {step === 'design' && (
-          <DesignStep key={`${state.design.status}`} studentNo={student.studentNo} design={state.design} weak={state.weak} runSec={runSec}
+          <DesignStep key={`${state.design.status}`} studentNo={student.studentNo} design={state.design} runSec={runSec}
+            diag={{ answers: state.diag.answers, vals: state.measure.vals, run: state.run, sex: state.me?.sex }}
             settings={s} onChange={(data) => commit('design', { ...state.design, data })} onSubmit={doSubmit} showToast={showToast}
-            onWeakChange={(w) => commit('weak', w)} weakEditable={s.diagOpen || s.designOpen}
             onSaveNow={async () => { await flushAll(); showToast(myPendingCount() ? '연결이 끊겨 기기에 보관했어요' : '저장했어요'); }} />
         )}
       </div>

@@ -1,14 +1,23 @@
 // 설계도·채점 규칙 (순수 함수). 서버(schema.sql)의 design_errors / design_convert / perf_convert 와 같은 규칙.
-import { MOVE_COUNT, MOVE_AREAS, QUESTION_COUNT, AREAS, MIN_REASON } from './content';
+import { MOVE_COUNT, MOVE_AREAS, QUESTION_COUNT, AREAS } from './content';
 import { FORMATS, RUN_WHERE_ALIAS, PLACES, programErrors, programEstimate } from './program';
+
+export const MUSCLE_MAX = 4;
+export function splitMuscles(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return [];
+  return s.split(/\s*[,，、·/]\s*|\s+및\s+/).map((x) => x.trim()).filter(Boolean);
+}
+export const joinMuscles = (list) => (list || []).map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
+export const muscleCount = (m) => (m.muscles || splitMuscles(m.muscle)).filter((x) => String(x ?? '').trim()).length;
 
 const clamp = (v) => Math.min(96, Math.max(4, Math.round(v * 10) / 10));
 
 export function emptyDesign() {
   return {
-    moves: Array.from({ length: MOVE_COUNT }, () => ({ name: '', area: '', muscle: '', posture: '', safety: '', daily: '', order: '', mode: '회', val: '' })),
+    moves: Array.from({ length: MOVE_COUNT }, () => ({ name: '', area: '', kind: '', situation: '', evidence: '', link: '', muscles: ['', ''], muscle: '', posture: '', safety: '', daily: '', order: '', mode: '회', val: '' })),
     format: 'circuit',
-    restMove: '', restRound: '', rounds: '', runDist: '', runWhere: '',
+    restMove: '', restRound: '', rounds: '', runOn: false, runMode: 'm', runDist: '', runMin: '', runWhere: '',
     cap: '', min: '', every: '', work: '', rest: '', runM: '',
     place: '', spots: [],   // 장소 배치: place = 'gym'|'field'|'hall', spots[i] = { x, y } (0~100 %) — 동작 i 의 스테이션 위치
   };
@@ -21,7 +30,19 @@ export function normalizeDesign(data) {
   base.moves = base.moves.map((m, i) => ({ ...m, ...(data.moves?.[i] || {}) }));
   // 예전 형식(자세·안전을 한 칸 'form'에)으로 저장된 설계도는 '정확한 자세' 칸으로 옮김
   base.moves.forEach((m) => { if (m.form && !m.posture) m.posture = m.form; delete m.form; });
-  for (const k of ['format', 'restMove', 'restRound', 'rounds', 'runDist', 'runWhere', 'cap', 'min', 'every', 'work', 'rest', 'runM']) if (data[k] != null) base[k] = data[k];
+  // 사용 근육: 칸 여러 개(muscles). 예전 한 칸(muscle)은 쉼표·가운뎃점으로 나눠 옮김. muscle 은 합친 글로 늘 맞춰 둠
+  base.moves.forEach((m, i) => {
+    const raw = data.moves?.[i];
+    let list = Array.isArray(raw?.muscles) ? raw.muscles.map((x) => String(x ?? '')) : splitMuscles(raw?.muscle);
+    list = list.slice(0, MUSCLE_MAX);
+    while (list.length < 2) list.push('');
+    m.muscles = list;
+    m.muscle = joinMuscles(list);
+  });
+  for (const k of ['format', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'runWhere', 'cap', 'min', 'every', 'work', 'rest', 'runM']) if (data[k] != null) base[k] = data[k];
+  // 러닝은 선택 (2026-12-03). 예전 설계도는 거리가 있으면 '러닝 포함'으로 봄
+  base.runOn = typeof data.runOn === 'boolean' ? data.runOn : Number(data.runDist) > 0;
+  base.runMode = data.runMode === '분' ? '분' : 'm';
   if (PLACES[data.place]) base.place = data.place;
   if (Array.isArray(data.spots)) {
     base.spots = Array.from({ length: MOVE_COUNT }, (_, i) => {
@@ -66,8 +87,8 @@ export function perfConvert(p1, p2) {
 
 /* 단계 완료 판정 (서버도 같은 기준으로 done 을 저장) */
 export const diagDone = (answers) => answers.length === QUESTION_COUNT && answers.every((v) => v >= 1 && v <= 3);
-/** 목표 부위: 5개 동작 부위 중 하나 + 이유 10자 이상 (예전 '약점' 1~2개 → 사양 변경으로 1개) */
-export const weakDone = (w) => w.areas.length === 1 && MOVE_AREAS.some((a) => a.key === w.areas[0]) && String(w.reason || '').trim().length >= MIN_REASON;
+/** (예전) 목표 부위 단계 완료 판정 — 이제 목표·근거는 설계도의 동작마다 적어서, 진단 결과 단계는 보기만 함 */
+export const weakDone = () => true;
 
 /** 부위별 자가진단 합계 (3~9, 미응답이 있으면 null) */
 export function diagSums(answers) {

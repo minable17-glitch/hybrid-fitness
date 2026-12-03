@@ -423,3 +423,42 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
   .mv-tb { float: none; display: inline-block; margin-left: 6px; }
 }
 .warn-text { color: #b45309; }
+
+/* 동작 카드: 목표와 근거 / 동작 내용 (2026-12-03) */
+.mv-sec { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 800; margin: 14px 0 8px; padding-top: 12px; border-top: 1px dashed var(--border-color); }
+.mv-sec .muted { font-weight: 400; font-size: 13px; }
+.mv-sec-n { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+.kind-row { display: flex; gap: 6px; }
+.kind-row .rwbtn { flex: 1; }
+.kind-row .rwbtn small { display: block; }
+.reason3 textarea { min-height: 76px; }
+.reason3 label .muted { display: block; font-weight: 400; font-size: 12px; }
+.muscles { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.muscle { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; }
+.muscle input { flex: 1; min-width: 0; }
+.muscle-n { flex: none; font-size: 13px; font-weight: 700; color: var(--body-muted); }
+.fmt-together { background: #fff; border-radius: 10px; padding: 8px 10px; border: 1px solid var(--border-color); }
+.runtoggle { display: inline-flex; align-items: center; gap: 10px; border: 1.5px solid var(--border-color); background: #fff; border-radius: 99px; padding: 8px 16px 8px 8px; font-weight: 700; font-size: 15px; cursor: pointer; }
+.runtoggle .rt-knob { width: 44px; height: 26px; border-radius: 99px; background: #c5cfcb; position: relative; transition: background 0.15s; }
+.runtoggle .rt-knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.runtoggle.on { border-color: var(--primary); background: var(--primary-soft); }
+.runtoggle.on .rt-knob { background: var(--primary); }
+.runtoggle.on .rt-knob::after { left: 21px; }
+.runtoggle:disabled { opacity: 0.7; cursor: not-allowed; }
+.dsum { background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-card); padding: 12px 16px; margin-bottom: 12px; box-shadow: var(--shadow-sm); }
+.dsum summary { cursor: pointer; }
+.dsum-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; margin-top: 10px; }
+@media (max-width: 720px) { .dsum-body { grid-template-columns: minmax(0, 1fr); } }
+/* 채점: 동작별 표시 */
+.marks { margin: 6px 0; display: flex; flex-direction: column; gap: 3px; }
+.mark-row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mark-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark-btns { display: flex; gap: 3px; flex: none; }
+.mark-btns button { border: 1.5px solid var(--border-color); background: #fff; border-radius: 8px; padding: 2px 9px; font-size: 13px; font-weight: 700; cursor: pointer; min-width: 38px; }
+.mark-btns button.auto { border-style: dashed; border-color: var(--body-muted); }
+.mark-btns button.on.mk-ok { background: var(--success); border-color: var(--success); color: #fff; }
+.mark-btns button.on.mk-vague, .mark-btns button.on.mk-tri { background: #e0a00b; border-color: #e0a00b; color: #fff; }
+.mark-btns button.on.mk-empty, .mark-btns button.on.mk-x { background: var(--danger); border-color: var(--danger); color: #fff; }
+.reason-tbl td { vertical-align: top; font-size: 13px; }
+.reason-tbl td.ro-td.empty { background: var(--danger-soft); }
+.mu-chip { display: inline-block; background: #fff; border: 1px solid var(--border-color); border-radius: 99px; padding: 1px 8px; margin: 1px 3px 1px 0; font-size: 13px; }

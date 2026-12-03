@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { adminStudentDetail, adminSaveScore, adminUnlockDesign, adminResetPin } from '../lib/api';
+import { adminStudentDetail, adminSaveScore, adminSaveMarks, adminUnlockDesign, adminResetPin } from '../lib/api';
 import { MEASURES, SCORE_ITEMS, SCORE_MAX, MOVE_AREAS, WARN_MIN, QUESTION_COUNT, areaName, moveAreaName } from '../lib/content';
-import { normalizeDesign, estimate, moveLabel, weakShare, designConvert, diagSums, clsLabel, fmtSec, fmtNum, fmtTime } from '../lib/design';
+import { normalizeDesign, estimate, moveLabel, weakShare, muscleCount, designConvert, diagSums, clsLabel, fmtSec, fmtNum, fmtTime } from '../lib/design';
 import { timeline, timelineSummary } from '../lib/program';
 import { PlaceMap } from './ProgramParts';
-import { gradingHints, cellState } from '../lib/grading';
+import { gradingHints, cellState, effectiveMarks, MUSCLE_MARKS, FORM_MARKS } from '../lib/grading';
+import { REASON_PARTS, reasonState } from '../lib/weak';
 import { LogTable } from './AdminTables';
 import Distribution from './Distribution';
 import { RadarPair } from './Radar';
@@ -21,7 +22,33 @@ function ScorePanel({ detail, onSaved, showToast }) {
   const [items, setItems] = useState(() => (sc.items || SCORE_ITEMS.map(() => null)).slice(0, SCORE_ITEMS.length).map((v) => (v == null ? null : Number(v))));
   const [blank, setBlank] = useState(!!sc.blank);
   const [savedAt, setSavedAt] = useState(sc.updated_at || null);
-  const hints = gradingHints(normalizeDesign(detail.design?.data), detail.weak);
+  const g = normalizeDesign(detail.design?.data);
+  const [marks, setMarks] = useState(() => ({ muscle: Array.from({ length: 5 }, (_, i) => sc.marks?.muscle?.[i] || null), form: Array.from({ length: 5 }, (_, i) => sc.marks?.form?.[i] || null) }));
+  const hints = gradingHints(g, detail.weak, marks);
+  const eff = effectiveMarks(g, marks);
+  async function mark(kind, i, v) {
+    const next = { ...marks, [kind]: marks[kind].map((x, k) => (k === i ? (x === v ? null : v) : x)) };
+    setMarks(next);
+    setSavedAt('saving');
+    try { const s = await adminSaveMarks(detail.student.studentNo, next); setSavedAt(s.updated_at); onSaved(s); }
+    catch (e) { setSavedAt(null); showToast(`저장 실패: ${e.message}`); }
+  }
+  const markRows = (kind, defs) => (
+    <div className="marks" data-marks={kind}>
+      {g.moves.map((m, i) => (
+        <div className="mark-row" key={i}>
+          <span className="mark-name">{i + 1}. {m.name || '-'}</span>
+          <span className="mark-btns">
+            {defs.map(([k, label]) => (
+              <button key={k} type="button" data-mark={`${kind}-${i}-${k}`}
+                className={`${marks[kind][i] === k ? 'on' : ''} ${!marks[kind][i] && eff[kind][i] === k ? 'auto' : ''} mk-${k}`}
+                title={!marks[kind][i] && eff[kind][i] === k ? '자동 판정 (눌러서 확정하거나 바꿔요)' : ''} onClick={() => mark(kind, i, k)}>{label}</button>
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
   const all = items.every((v) => v != null);
   const sum = all ? items.reduce((a, b) => a + b, 0) : null;
   const conv = designConvert(sum, blank);
@@ -52,6 +79,8 @@ function ScorePanel({ detail, onSaved, showToast }) {
               <button type="button" className={lv === 'part' ? 'on' : ''} onClick={() => pick(it.max / 2)}>1점</button>
               <button type="button" className={lv === 'none' ? 'on' : ''} onClick={() => pick(0)}>0점</button>
             </div>
+            {i === 1 && markRows('muscle', MUSCLE_MARKS)}
+            {i === 2 && markRows('form', FORM_MARKS)}
             <div className="grade-facts">{h.facts}</div>
             <div className="grade-rule">{h.rule}</div>
           </div>
@@ -120,21 +149,27 @@ function Detail({ d, onUnlock, onPreview, onResetPin }) {
           <Distribution measureKey="run1km" name="1km 달리기" mine={d.student.runSec} dist={d.distributions?.run1km} avgInfo={avg.run1km} lowerBetter isTime sex={d.student.sex} />
         </div>
       </div>
-      <div className="msg msg-info" style={{ fontSize: 13 }}>칸 색: <span className="ro-key empty">빈칸</span> <span className="ro-key short">10자 미만(막연)</span> <span className="ro-key ok">구체적</span> — 오른쪽 '추천'은 이 색을 센 결과예요. 점수는 직접 눌러 주세요.</div>
+      <div className="msg msg-info" style={{ fontSize: 13 }}>칸 색: <span className="ro-key empty">빈칸</span> <span className="ro-key short">10자 미만(막연)</span> <span className="ro-key ok">구체적</span> — ②·③은 오른쪽에서 동작마다 표시하면 추천 점수가 따라 바뀌어요(옅은 테두리는 자동 판정). 점수는 직접 눌러 주세요.</div>
       <div className="card">
-        <h3>① 목표 부위 선정과 반영</h3>
-        <p><b>{weakAreas.map(areaName).join(', ') || '-'}</b> · 목표 부위 동작 <b>{share.hit}개 / {share.total}개</b>
-          <span className="muted"> ({MOVE_AREAS.map((a) => `${a.name} ${share.counts[a.key]}`).join(', ')})</span></p>
-        <div className={`ro ${cellState(d.weak?.reason)}`}>{d.weak?.reason || ''}</div>
+        <h3>① 목표 부위 선정과 반영 <span className="muted">(동작마다 목표 부위·종류·근거)</span></h3>
+        <p className="muted" style={{ margin: 0 }}>{MOVE_AREAS.map((a) => `${a.name} ${share.counts[a.key]}`).join(' · ')}</p>
+        <div className="tbl-wrap"><table className="reason-tbl">
+          <thead><tr><th>동작</th><th>목표 부위</th><th>종류</th>{REASON_PARTS.map((p) => <th key={p.key}>{p.label}</th>)}</tr></thead>
+          <tbody>{g.moves.map((m, i) => (
+            <tr key={i} className={`rs-${reasonState(m)}`}><td>{i + 1}. {m.name || '-'}</td><td>{moveAreaName(m.area) || '-'}</td><td>{m.kind || '-'}</td>
+              {REASON_PARTS.map((p) => <td key={p.key} className={`ro-td ${cellState(m[p.key]) === 'empty' ? 'empty' : ''}`}>{m[p.key]}</td>)}</tr>
+          ))}</tbody>
+        </table></div>
+        {d.weak?.reason ? <p className="muted">예전 방식으로 적은 목표 부위: {(d.weak.areas || []).map(moveAreaName).join(', ')} — {d.weak.reason}</p> : null}
       </div>
       {g.moves.map((m, i) => {
-        const hit = m.area && weakAreas.includes(m.area);
+        const hit = false;   // 목표 부위가 동작마다라 강조 없음
         return (
           <div className={`card move ${hit ? 'hit' : m.area ? '' : 'other'}`} key={i}>
-            <h3>{hit && <span className="tag hit">목표 부위</span>}{moveLabel(i)} · {m.name || '-'} <span className="muted">[{moveAreaName(m.area) || '부위 -'}]</span>
+            <h3>{hit && <span className="tag hit">목표 부위</span>}{moveLabel(i)} · {m.name || '-'} <span className="muted">[{moveAreaName(m.area) || '목표 부위 -'}{m.kind ? ` · ${m.kind}` : ''}]</span>
               <span className="muted"> ({m.order ? `${m.order}번째` : '순서 -'}, {Number(m.val) > 0 ? `${m.val}${m.mode}` : '-'})</span></h3>
             <div className="grid2">
-              <div><div className="muted">② 사용 근육</div><div className={`ro ${cellState(m.muscle)}`}>{m.muscle}</div></div>
+              <div><div className="muted">② 사용 근육 ({muscleCount(m)}개)</div><div className={`ro ${muscleCount(m) >= 2 ? 'ok' : muscleCount(m) === 1 ? 'short' : 'empty'}`}>{m.muscles.filter((x) => String(x).trim()).map((x, k) => <span className="mu-chip" key={k}>{x}</span>)}</div></div>
               <div><div className="muted">④ 일상 활용</div><div className={`ro ${cellState(m.daily)}`}>{m.daily}</div></div>
               <div><div className="muted">③ 자세</div><div className={`ro ${cellState(m.posture)}`}>{m.posture}</div></div>
               <div><div className="muted">③ 안전</div><div className={`ro ${cellState(m.safety)}`}>{m.safety}</div></div>

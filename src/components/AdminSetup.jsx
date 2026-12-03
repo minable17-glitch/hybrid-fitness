@@ -4,6 +4,8 @@ import { MEASURES, RUN, SCORE_ITEMS } from '../lib/content';
 import { parseRun, fmtSec, fmtNum, clsLabel } from '../lib/design';
 import { parseRoster } from '../lib/roster';
 import { normalizeDesign, estimate } from '../lib/design';
+import { targetAreas } from '../lib/weak';
+import { runIsOn } from '../lib/program';
 import { FORMATS, FIELDS, formatOf } from '../lib/program';
 import { moveAreaName } from '../lib/content';
 import { Modal } from './ui';
@@ -85,8 +87,8 @@ async function exportScores(students) {
 async function exportDesigns() {
   const XLSX = await import('xlsx');
   const rows = await adminExportDesigns();
-  const head = ['반', '번호', '학번', '이름', '목표부위', '선택이유'];
-  for (let i = 1; i <= 5; i++) head.push(...['부위', '동작명', '근육', '자세', '안전', '일상활용'].map((h) => `동작${i}_${h}`));
+  const head = ['반', '번호', '학번', '이름', '목표부위(동작별)'];
+  for (let i = 1; i <= 5; i++) head.push(...['목표부위', '종류', '근거_상황', '근거_증거', '근거_연결', '동작명', '근육', '자세', '안전', '일상활용'].map((h) => `동작${i}_${h}`));
   head.push('순서', ...[1, 2, 3, 4, 5].map((i) => `횟수시간${i}`), '훈련방식', '휴식_동작사이', '휴식_라운드사이', '라운드수',
     '방식별 설정', '러닝거리', '러닝위치', '예상시간(분)', '상태', '제출시각');
   const wb = XLSX.utils.book_new();
@@ -98,10 +100,10 @@ async function exportDesigns() {
       const f = formatOf(g), F = FORMATS[f];
       const order = g.moves.map((m, i) => ({ i, o: Number(m.order) })).filter((x) => x.o >= 1).sort((a, b) => a.o - b.o).map((x) => x.i + 1).join('-');
       const extra = F.fields.filter((k) => !['restMove', 'restRound', 'rounds'].includes(k)).map((k) => `${FIELDS[k].label} ${g[k] ?? ''}${FIELDS[k].unit}`).join(', ');
-      return [r.className, r.number, r.studentNo, r.name, (r.target || []).map(moveAreaName).join(', '), r.reason || '',
-        ...g.moves.flatMap((m) => [moveAreaName(m.area), m.name, m.muscle, m.posture, m.safety, m.daily]),
+      return [r.className, r.number, r.studentNo, r.name, targetAreas(g).map(moveAreaName).join(', '),
+        ...g.moves.flatMap((m) => [moveAreaName(m.area), m.kind, m.situation, m.evidence, m.link, m.name, m.muscle, m.posture, m.safety, m.daily]),
         order, ...g.moves.map((m) => (F.amounts ? (Number(m.val) > 0 ? `${m.val}${m.mode}` : '') : '타바타 시간')),
-        F.name, g.restMove, g.restRound, g.rounds, extra, f === 'race' ? `${g.runM}m × 5` : g.runDist, f === 'race' ? '동작 앞마다' : g.runWhere,
+        F.name, g.restMove, g.restRound, g.rounds, extra, f === 'race' ? `${g.runM}m × 5` : !runIsOn(g) ? '없음' : g.runMode === '분' ? `${g.runMin}분` : g.runDist, f === 'race' ? '동작 앞마다' : runIsOn(g) ? g.runWhere : '',
         r.data ? Math.round(estimate(g, r.runSec).total / 6) / 10 : '', r.status || '미작성', r.submittedAt ? new Date(r.submittedAt).toLocaleString('ko-KR') : ''];
     });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...aoa]), `${String(c).replace(/반$/, '')}반 설계도`.slice(0, 31));

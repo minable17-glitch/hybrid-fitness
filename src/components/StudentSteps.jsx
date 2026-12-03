@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AREAS, ANSWERS, MEASURES, MOVE_AREAS, RUN, MIN_REASON, TEXTBOOK_URL } from '../lib/content';
+import { AREAS, ANSWERS, MEASURES, RUN, TEXTBOOK_URL } from '../lib/content';
+import { topPercent, rankLabel } from '../lib/stats';
 import { diagSums, fmtSec, fmtNum } from '../lib/design';
 import { getSchoolAverages, getMyDistributions } from '../lib/api';
 import Distribution from './Distribution';
@@ -88,7 +89,53 @@ function level(sum) {
 
 let distCache = null;
 
-export function ResultStep({ answers, vals, run, sex, weak, editable, submitted, onChange, next, preview, preload }) {
+/** 설계도 화면에서 펼쳐 보는 진단 결과 요약 — 근거를 쓸 때 참고. (입력칸·.card 를 넣지 않는다: 선생님 거울 화면과 칸 순서가 같아야 함) */
+export function ResultSummary({ answers, vals, run, sex, preload }) {
+  const [avg, setAvg] = useState(preload ? preload.avg : avgCache);
+  const [dist, setDist] = useState(preload ? preload.dist : distCache);
+  useEffect(() => {
+    if (preload || distCache) return undefined;
+    let alive = true;
+    Promise.all([getSchoolAverages(), getMyDistributions()]).then(([a, d]) => {
+      avgCache = a; distCache = d;
+      if (alive) { setAvg(a); setDist(d); }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [preload]);
+  const sums = diagSums(answers);
+  const line = (key, name, mine, unit, opt = {}) => {
+    const has = mine != null && mine !== '' && Number.isFinite(Number(mine));
+    const values = (dist?.[key]?.values || []).map(Number);
+    const top = has && values.length ? topPercent(values, Number(mine), opt.lowerBetter) : null;
+    const a = avg?.[key]?.avg;
+    return (
+      <tr key={key}><td>{name}</td>
+        <td className="c"><b>{has ? (opt.isTime ? fmtSec(mine) : `${fmtNum(mine)}${unit}`) : '기록 없음'}</b></td>
+        <td className="c">{a != null ? (opt.isTime ? fmtSec(a) : `${fmtNum(a)}${unit}`) : '-'}</td>
+        <td className="c">{top != null ? <span className={`dist-top ${top > 50 ? 'low' : ''}`}>{rankLabel(top)}</span> : '-'}</td></tr>
+    );
+  };
+  return (
+    <details className="dsum" id="dsum">
+      <summary><b>📊 내 진단 결과 보기</b> <span className="muted">근거를 쓸 때 참고해요 (측정 기록 · 평균 대비 위치 · 자가진단)</span></summary>
+      <div className="dsum-body">
+        <div className="tbl-wrap"><table>
+          <thead><tr><th>측정</th><th className="c">내 기록</th><th className="c">평균</th><th className="c">내 위치</th></tr></thead>
+          <tbody>
+            {MEASURES.map((m) => line(m.key, m.name, vals?.[m.key], m.unit))}
+            {line('run1km', '1km 달리기', run?.sec, '', { lowerBetter: true, isTime: true })}
+          </tbody>
+        </table></div>
+        <div className="tbl-wrap"><table>
+          <thead><tr><th>일상 자가진단</th><th className="c">느낌</th></tr></thead>
+          <tbody>{sums.map((s) => { const lv = level(s.sum); return <tr key={s.key}><td>{s.name}</td><td className="c"><b style={{ color: lv.c }}>{lv.t}</b></td></tr>; })}</tbody>
+        </table></div>
+      </div>
+    </details>
+  );
+}
+
+export function ResultStep({ answers, vals, run, sex, next, preload }) {
   // preload: 교사 미리보기에서 학생 대신 넘겨주는 {avg, dist} (학생 함수를 부르지 않음)
   const [avg, setAvg] = useState(preload ? preload.avg : avgCache);
   const [dist, setDist] = useState(preload ? preload.dist : distCache);
@@ -103,7 +150,6 @@ export function ResultStep({ answers, vals, run, sex, weak, editable, submitted,
     return () => { alive = false; };
   }, [preload]);
   const sums = diagSums(answers);
-  const rlen = String(weak.reason || '').trim().length;
 
 
   const measureFor = (areaKey) => MEASURES.filter((m) => m.area === areaKey).map((m) => (
@@ -139,25 +185,10 @@ export function ResultStep({ answers, vals, run, sex, weak, editable, submitted,
         </div>
       </div>
 
-      {!preview && (submitted ? <div className="msg msg-info">설계도를 제출해서 목표 부위는 바꿀 수 없어요.</div> : !editable && <Closed what="목표 부위 선택" />)}
-      <div className="card">
-        <h2>목표 부위</h2>
-        <p className="muted" style={{ marginTop: 0 }}>진단 결과를 보고 우선 보완하거나 더 키우고 싶은 부위를 하나 고르세요. 약한 부위가 없다면 더 키우고 싶은 부위를 골라도 됩니다.</p>
-        <div className="field">
-          <label htmlFor="wtarget">목표 부위</label>
-          <select id="wtarget" data-weak-select disabled={!editable} value={weak.areas[0] || ''}
-            onChange={(e) => onChange({ areas: e.target.value ? [e.target.value] : [], reason: weak.reason })}>
-            <option value="">선택</option>
-            {MOVE_AREAS.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="wreason">선택 이유</label>
-          <textarea id="wreason" rows={4} disabled={!editable} value={weak.reason}
-            placeholder="측정 기록, 평균 대비 위치, 자가진단 중 무엇을 보고 골랐나요?"
-            onChange={(e) => onChange({ areas: weak.areas, reason: e.target.value })} />
-          <div className="muted">{rlen < MIN_REASON ? `조금 더 자세히 적어 주세요 (${rlen}/${MIN_REASON}자 이상)` : `${rlen}자`}</div>
-        </div>
+      <div className="card" id="resultNext">
+        <h2>다음에 할 일</h2>
+        <p style={{ margin: 0 }}>이 결과를 보고 <b>설계도에서 동작마다</b> 목표 부위와 근거를 적어요. 약한 부위가 없어도 괜찮아요. 더 키우고 싶은 부위를 골라도 돼요.</p>
+        <p className="muted" style={{ marginBottom: 0 }}>설계도 화면에서도 📊 내 진단 결과 보기를 누르면 이 내용을 다시 볼 수 있어요.</p>
       </div>
       {next}
     </>
