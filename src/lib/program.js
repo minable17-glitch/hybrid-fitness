@@ -116,8 +116,8 @@ const FIELD_BY_FORMAT = {
   'emom.every': { label: '종 울리는 간격', help: '보통 1분이에요. 이 간격마다 새 동작을 시작해요.' },
 };
 export const fieldInfo = (format, k) => ({ ...FIELDS[k], ...FIELD_BY_FORMAT[`${format}.${k}`] });
-/** 설명 그림 (public/formats/*.webp). EMOM 은 아직 그림이 없음 */
-export const FORMAT_IMG = { circuit: 'circuit', fortime: 'fortime', amrap: 'amrap', tabata: 'tabata', race: 'race' };
+/** 설명 그림 (public/formats/*.webp). */
+export const FORMAT_IMG = { circuit: 'circuit', fortime: 'fortime', amrap: 'amrap', emom: 'emom', tabata: 'tabata', race: 'race' };
 export const formatImg = (name) => `${import.meta.env.BASE_URL}formats/${name}.webp`;
 /** 라운드 개념 (모든 방식 설명에 공통으로 보여 줌) */
 export const ROUND_NOTE = '정한 동작 5개를 1번부터 5번까지 한 번씩 다 하면 1라운드(한 바퀴)예요. 운동장 한 바퀴처럼, 같은 묶음을 다시 하면 2라운드예요.';

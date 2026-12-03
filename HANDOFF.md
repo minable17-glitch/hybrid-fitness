@@ -234,4 +234,4 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 거울(화면 그대로 보기)·집중 모드 덫은 그대로 설계도 화면만. 다른 단계에 있으면 거울 창 위에 '○○ 화면 보는 중'으로 표시.
 
 ### 5-16. 훈련 방식 설명 그림 (2026-12-03)
-- `public/formats/{round,circuit,fortime,amrap,tabata,race}.webp` (선생님이 GPT로 만든 그림). `FORMAT_IMG`·`formatImg` (program.js). EMOM 그림은 아직 없음 → 받으면 `emom.webp` 넣고 `FORMAT_IMG` 에 추가.
+- `public/formats/{round,circuit,fortime,amrap,emom,tabata,race}.webp` (선생님이 GPT로 만든 그림). `FORMAT_IMG`·`formatImg` (program.js).
