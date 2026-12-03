@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, areaName, moveAreaName } from '../lib/content';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCENES, areaName, moveAreaName } from '../lib/content';
 import { designErrors, moveLabel, weakShare, fmtSec, fmtTime } from '../lib/design';
-import { FORMATS, FORMAT_KEYS, FIELDS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults } from '../lib/program';
+import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS } from '../lib/program';
+import { NumStep, OrderList, PlaceMap, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
 import { appendLog } from '../lib/offlineQueue';
@@ -151,8 +152,12 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
   const [introOk, setIntroOk] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [showTb, setShowTb] = useState(false);
+  const [tb, setTb] = useState(null);   // { area, src, n } — 열려 있으면 교과서가 위에 고정
+  const showTb = !!tb;
+  const tbAnchor = useRef(null);
   const [showTimer, setShowTimer] = useState(false);
+  const [allMode, setAllMode] = useState('회');
+  const [allVal, setAllVal] = useState('');
   const boxRef = useRef(null);
   const g = design.data;
   useGuard({ active: editable && introOk && !preview, studentNo });
@@ -174,6 +179,13 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
   const extraRef = useRef({});
   extraRef.current = { tb: showTb, timer: showTimer, intro: editable && !introOk };
   useMirrorPush(real, boxRef, dataRef, extraRef);
+  useLayoutEffect(() => {
+    const a = tbAnchor.current;
+    tbAnchor.current = null;
+    if (!a || !a.el.isConnected) return;
+    const d = a.el.getBoundingClientRect().top - a.top;
+    if (Math.abs(d) > 2) window.scrollBy(0, d);
+  }, [tb]);
 
   // 붙여넣기 차단 — React 합성 이벤트에는 beforeinput 의 inputType 이 없어 직접 등록
   useEffect(() => {
@@ -225,6 +237,18 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
   const hints = programHints(g, runSec);
   const orders = g.moves.map((m) => Number(m.order)).filter((n) => n >= 1);
   const dup = new Set(orders).size !== orders.length;
+  const runWhere = RUN_WHERE_ALIAS[g.runWhere] || g.runWhere;
+  const runText = f === 'race' ? `동작 앞마다 ${g.runM || '?'}m` : Number(g.runDist) > 0 ? `러닝 ${g.runDist}m${runWhere ? ` · ${runWhere}` : ''}` : '';
+  // 교과서를 위에 붙이면 내용이 아래로 밀리므로, 누른 칸이 화면에서 같은 자리에 있게 스크롤을 맞춤
+  function openTb(area, src, el) {
+    tbAnchor.current = el ? { el, top: el.getBoundingClientRect().top } : null;
+    setTb((cur) => ({ area, src, n: (cur?.n || 0) + 1 }));
+  }
+  function applyAll() {
+    const next = structuredClone(g);
+    next.moves.forEach((m) => { m.mode = allMode; m.val = Number(allVal); });
+    onChange(next);
+  }
 
   function askSubmit() {
     const errs = designErrors(g);
@@ -262,14 +286,15 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
   }
 
   return (
-    <div ref={boxRef} data-mirror-root>
+    <div ref={boxRef} data-mirror-root className={showTb ? 'tb-docked' : ''}>
+      {tb && <TextbookPanel key={tb.n} weakAreas={weak.areas} startArea={tb.area} startSrc={tb.src} onClose={() => setTb(null)} />}
       <div className="pin"><b>목표 부위:</b> {weak.areas.map(areaName).join(', ') || '-'} · 목표 부위 동작 <b>{share.hit}개 / {share.total}개</b><br /><b>이유:</b> {weak.reason}</div>
       {focusOn && <div className="focus-bar" id="focusBar">🔒 집중 모드 · 제출할 때까지 뒤로가기·링크·새로고침이 막혀요</div>}
       {submitted && <div className="msg msg-ok">제출 완료 ({fmtTime(design.submittedAt)}). 고치려면 선생님께 잠금 해제를 요청하세요.</div>}
       {!preview && !submitted && !settings.designOpen && <div className="msg msg-warn">지금은 설계도 작성 시간이 아니에요. 선생님이 열어 주면 작성할 수 있어요. (보는 것은 가능)</div>}
       <div className="card">
         <h2>하이브리드 체력 프로그램 설계도</h2>
-        <button type="button" className="btn btn-outline btn-sm" style={{ float: 'right' }} onClick={() => setShowTb(true)} id="dtextbook">📖 교과서 보기</button>
+        <button type="button" className="btn btn-outline btn-sm" style={{ float: 'right' }} onClick={(e) => openTb(null, null, e.currentTarget)} id="dtextbook">📖 교과서 보기</button>
         <p className="muted" style={{ margin: 0 }}>동작 5개를 직접 적고, 동작마다 부위를 골라요. 목표 부위와 같은 동작은 배경색이 칠해져요. 이 화면은 붙여넣기가 안 되고, 나갔다 오면 기록돼요.</p>
       </div>
 
@@ -293,7 +318,8 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
         const lb = moveLabel(i);
         return (
           <div className={`card move ${hit ? 'hit' : m.area ? '' : 'other'}`} key={i} data-move={i}>
-            <h3>{hit && <span className="tag hit">목표 부위</span>}{lb}{m.area ? ` · ${moveAreaName(m.area)}` : ''}</h3>
+            <h3>{hit && <span className="tag hit">목표 부위</span>}{lb}{m.area ? ` · ${moveAreaName(m.area)}` : ''}
+              <button type="button" className="btn btn-outline btn-sm mv-tb" onClick={(e) => openTb(m.area || null, m.area && TEXTBOOK_SCENES[m.area] ? TEXTBOOK_LINKS.scene(TEXTBOOK_SCENES[m.area][0][1], TEXTBOOK_SCENES[m.area][0][2]) : null, e.currentTarget)} data-mvtb={i}>📖 교과서 보며 쓰기</button></h3>
             <div className="grid2">
               <div className="field"><label>부위</label>
                 <select value={m.area || ''} disabled={!editable} data-d={`moves.${i}.area`} onChange={(ev) => set(`moves.${i}.area`, ev.target.value)}>
@@ -330,9 +356,11 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
       })}
 
       <div className="card" id="formatCard">
-        <h2>훈련 방식</h2>
-        <p className="muted" style={{ margin: 0 }}>움직임 교과서 '하이브리드 훈련장'의 방식 중 하나를 골라 구성해요.
-          <button type="button" className="btn btn-outline btn-sm" style={{ marginLeft: 6 }} onClick={() => setShowTb(true)}>방식 배우기 (교과서)</button></p>
+        <h2>프로그램 구성</h2>
+        <p className="muted" style={{ margin: 0 }}>다섯 단계로 내 프로그램을 만들어요. 고칠 때마다 아래 <b>미리 보기</b>와 <b>예상 시간</b>이 바로 바뀌어요.</p>
+
+        <div className="pstep"><span className="pstep-n">1</span><b>훈련 방식 고르기</b>
+          <button type="button" className="btn btn-outline btn-sm" style={{ marginLeft: 'auto' }} onClick={(e) => openTb(null, TEXTBOOK_LINKS.train, e.currentTarget)}>📖 교과서에서 배우기</button></div>
         <div className="fmt-grid" role="radiogroup" aria-label="훈련 방식">
           {FORMAT_KEYS.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f === k} className={`fmt ${f === k ? 'on' : ''}`} disabled={!editable}
@@ -342,28 +370,64 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
           ))}
         </div>
         <div className="fmt-desc">
-          <b>{F.name}</b> <span className="muted">({F.from})</span>
+          <b>{F.name}</b> <span className="muted">— {F.ko} ({F.from})</span>
           <p>{F.rule}</p>
+          <div className="fmt-how"><b>어떻게 해요?</b>
+            <ol>{F.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+          </div>
+          <p>👍 <b>이럴 때 좋아요</b> {F.good}</p>
+          <p>🌱 <b>처음이라면</b> {F.start}</p>
           <p className="muted">💡 {F.tip}</p>
+          {tl.segs.length > 0 && (
+            <div className="fmt-mine"><b>내 동작으로 하면</b> {tl.segs.slice(0, 7).map((sg) => `${sg.label}${sg.sub ? ` ${sg.sub}` : ''}`).join(' → ')}{tl.segs.length > 7 ? ' → …' : ''}</div>
+          )}
         </div>
+
+        <div className="pstep"><span className="pstep-n">2</span><b>동작 순서 정하기</b>
+          <span className="muted pstep-sub">☰를 잡고 끌거나 ↑↓를 눌러요</span></div>
+        <OrderList g={g} disabled={!editable} showAmount={F.amounts} onOrder={(l) => onChange(applyOrder(g, l))} />
+
+        <div className="pstep"><span className="pstep-n">3</span><b>{F.amounts ? '횟수·시간·라운드 정하기' : '시간·횟수 정하기'}</b></div>
+        {F.amounts && (
+          <div className="allset">
+            <span>모든 동작을 한 번에</span>
+            <select value={allMode} disabled={!editable} onChange={(e) => setAllMode(e.target.value)} aria-label="한 번에 정하기 단위">
+              <option value="회">횟수(회)</option><option value="초">시간(초)</option>
+            </select>
+            <input type="number" inputMode="numeric" min="1" value={allVal} disabled={!editable} onChange={(e) => setAllVal(e.target.value)} aria-label="한 번에 정하기 값" />
+            <button type="button" className="btn btn-outline btn-sm" disabled={!editable || !(Number(allVal) > 0)} onClick={applyAll} id="allApply">적용</button>
+            <span className="muted">동작마다 다르게 하려면 위 동작 칸에서 고쳐요</span>
+          </div>
+        )}
         <div className="grid3">
           {F.fields.map((k) => (
-            <div className="field" key={k}><label>{FIELDS[k].label} ({FIELDS[k].unit})</label>{numIn(k, g[k], FIELDS[k].label)}</div>
+            <NumStep key={k} path={k} value={g[k]} info={fieldInfo(f, k)} disabled={!editable} onSet={(v) => set(k, v)} />
           ))}
         </div>
+
+        <div className="pstep"><span className="pstep-n">4</span><b>러닝 넣기</b></div>
         {f === 'race' ? (
-          <p className="muted" style={{ margin: 0 }}>러닝은 동작(스테이션) 앞마다 {g.runM || '?'}m씩 들어가요. 모두 {MOVE_COUNT}번 달려요.</p>
+          <p className="muted" style={{ margin: 0 }}>하이록스식은 동작 앞마다 {g.runM || '?'}m씩 달려요(3단계에서 정함). 모두 {MOVE_COUNT}번 달려요.</p>
         ) : (
           <div className="grid2">
-            <div className="field"><label>러닝 거리 (m)</label>{numIn('runDist', g.runDist, '러닝 거리')}</div>
-            <div className="field"><label>러닝 위치</label>
-              <select value={g.runWhere} disabled={!editable} data-d="runWhere" onChange={(ev) => set('runWhere', ev.target.value)}>
-                <option value="">선택</option>
-                {F.runWhere.map((x) => <option key={x}>{x}</option>)}
-              </select>
+            <NumStep path="runDist" value={g.runDist} disabled={!editable} onSet={(v) => set('runDist', v)}
+              info={{ label: '러닝 거리', unit: 'm', min: 1, max: 5000, def: 200, presets: RUN_PRESETS, help: '운동장 트랙 한 바퀴는 보통 200m예요' }} />
+            <div className="field"><label>러닝 위치 <span className="muted">(언제 달릴까요?)</span></label>
+              <div className="runwhere" role="radiogroup" aria-label="러닝 위치">
+                {F.runWhere.map((x) => (
+                  <button key={x} type="button" role="radio" aria-checked={runWhere === x} className={`rwbtn ${runWhere === x ? 'on' : ''}`}
+                    disabled={!editable} data-runwhere={x} onClick={() => set('runWhere', x)}>
+                    <b>{x}</b><small>{RUN_WHERE_INFO[x]}</small>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
+
+        <div className="pstep"><span className="pstep-n">5</span><b>장소에 자리 정하기</b> <span className="muted pstep-sub">(선택) 어디서 어떻게 이동할지 그려 봐요</span></div>
+        <PlaceMap g={g} format={f} disabled={!editable} runText={runText}
+          onPlace={({ place, spots }) => onChange({ ...structuredClone(g), place, spots })} />
       </div>
 
       <div className="card">
@@ -371,6 +435,8 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
         <div className="grid2">
           <div className="preview">
             <b>진행표</b> <span className="muted">{timelineSummary(g)}</span>
+            <TimeRibbon segs={tl.segs} />
+            <div className="ribbon-key muted"><i className="rb-work" />운동 <i className="rb-rest" />휴식 <i className="rb-run" />러닝</div>
             <ol className="tl" id="orderpv">
               {tl.segs.slice(0, 30).map((sg, k) => (
                 <li key={k} className={`tl-${sg.kind}`}>{sg.tag ? <span className="muted">{sg.tag} </span> : null}{sg.label} <span className="muted">{sg.sub}</span></li>
@@ -404,7 +470,7 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
       {focusMsg && (
         <Modal title="집중 모드예요" buttons={[{ label: '계속 작성하기', onClick: () => setFocusMsg(''), id: 'focusOk' }]} onClose={() => setFocusMsg('')}>
           <p>선생님이 집중 모드를 켜서 설계도를 <b>제출할 때까지</b> {focusMsg === '링크' ? '다른 페이지로 가는 링크' : '뒤로가기'}를 쓸 수 없어요.</p>
-          <p className="muted">교과서는 이 화면의 📖 교과서 보기로 볼 수 있어요.</p>
+          <p className="muted">교과서는 이 화면의 📖 교과서 보기를 누르면 위에 붙여 놓고 보면서 쓸 수 있어요.</p>
         </Modal>
       )}
       {editable && !introOk && !mirror && (
@@ -416,7 +482,6 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
       {dialog && (
         <Modal title={dialog.title} buttons={dialog.buttons} onClose={() => setDialog(null)}>{dialog.body}</Modal>
       )}
-      {showTb && <TextbookPanel weakAreas={weak.areas} onClose={() => setShowTb(false)} />}
       {showTimer && <ProgramTimer design={g} runSec={runSec} onClose={() => setShowTimer(false)} />}
     </div>
   );

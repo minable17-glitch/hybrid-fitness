@@ -10,36 +10,54 @@ export const RUN_WHERE_ALIAS = { 라운드마다: '라운드 끝' };
 
 export const FORMATS = {
   circuit: {
+    good: '여러 부위를 쉬지 않고 이어서 해요. 근지구력과 심폐지구력을 같이 키워요.',
+    steps: ['장소에 동작 5개의 자리(스테이션)를 정해요. 아래 지도에서 끌어다 놓으면 돼요.', '한 자리에서 정한 횟수·시간만큼 하고, 동작 사이 휴식 동안 다음 자리로 걸어가요.', '5개를 다 돌면 1라운드예요. 라운드 사이 휴식 뒤 다시 1번 자리부터 시작해요.'],
+    start: '처음이면 2~3라운드, 동작 사이 휴식 15~20초가 알맞아요.',
     name: '서킷', ko: '동작을 차례로 돌기', from: 'F45식 스테이션',
     rule: '동작을 정한 횟수·시간만큼 하고 다음 동작으로 넘어가요. 다섯 동작을 다 하면 한 바퀴예요.',
     tip: '동작 사이 휴식으로 자세를 다시 잡을 시간을 주세요.',
     fields: ['rounds', 'restMove', 'restRound'], amounts: true, runWhere: ROUND_RUN,
   },
   fortime: {
+    good: '같은 프로그램을 다음 시간에 또 해서, 걸린 시간이 줄었는지 비교하기 좋아요.',
+    steps: ['몇 라운드 할지 정해요. 보통 2~4라운드예요.', '정해진 휴식 없이 최대한 빨리 해요. 힘들면 스스로 잠깐 쉬어도 돼요.', '시간 제한 안에 다 끝내면, 걸린 시간이 내 기록이에요.'],
+    start: '처음이면 2라운드, 시간 제한 10~12분으로 시작해 보세요.',
     name: '포타임', ko: '정해진 양을 빨리', from: '크로스핏 와드 (For Time)',
     rule: '정한 라운드만큼 목록을 최대한 빨리 끝내요. 기록은 걸린 시간이에요.',
     tip: '너무 길어지지 않게 시간 제한을 둬요. 지난 기록보다 빨라졌는지 비교하면 점진성의 원리를 확인할 수 있어요.',
     fields: ['rounds', 'cap'], amounts: true, runWhere: ROUND_RUN,
   },
   amrap: {
+    good: '시간이 정해져 있어 수업 시간에 맞추기 쉽고, 내 속도로 할 수 있어요.',
+    steps: ['전체 시간을 정해요. 예를 들어 10분.', '1번 동작부터 5번까지 하고, 다시 1번부터 계속 반복해요.', '시간이 끝났을 때 "몇 라운드 + 몇 동작" 했는지가 내 기록이에요.'],
+    start: '처음이면 8~10분, 동작마다 횟수는 조금 적게 정해 보세요.',
     name: 'AMRAP', ko: '시간 안에 최대한 많이', from: '크로스핏 와드 (As Many Rounds As Possible)',
     rule: '정한 시간 동안 목록을 계속 반복해요. 기록은 "몇 라운드 + 몇 동작"이에요.',
     tip: '처음에 힘을 다 쓰면 뒤에서 멈춰요. 끝까지 같은 속도를 지키는 게 요령이에요.',
     fields: ['min'], amounts: true, runWhere: ['시작 전', '마지막'],
   },
   emom: {
+    good: '쉬는 시간이 저절로 생겨서 자세를 끝까지 지키기 좋아요.',
+    steps: ['전체 시간과 간격을 정해요. 보통 1분 간격이에요.', '간격이 시작되면 그 차례 동작을 정한 횟수만큼 하고, 남은 시간은 쉬어요.', '다음 간격에는 다음 동작을 해요. 5번까지 하면 다시 1번부터.'],
+    start: '처음이면 10분, 1분 간격, 30~40초 안에 끝낼 수 있는 횟수로 정해요.',
     name: 'EMOM', ko: '매 분 시작마다', from: '크로스핏 와드 (Every Minute On the Minute)',
     rule: '간격이 시작될 때 한 동작을 정한 횟수만큼 하고, 남은 시간은 쉬어요. 동작은 차례로 돌아가요.',
     tip: '간격의 2/3 안에 끝낼 수 있는 횟수로 정해야 쉬는 시간이 생겨요.',
     fields: ['min', 'every'], amounts: true, runWhere: ['시작 전', '마지막'],
   },
   tabata: {
+    good: '짧은 시간에 심장을 빨리 뛰게 해요. 순발력과 심폐지구력에 좋아요.',
+    steps: ['운동 시간·휴식 시간·몇 번 할지 정해요. 기본은 20초 운동, 10초 휴식, 10번이에요.', '운동 시간에는 최대한 많이, 휴식 시간에는 완전히 쉬어요.', '동작은 1번 → 5번 차례로 돌아가요. 횟수는 따로 안 정해요.'],
+    start: '처음이면 운동 20초·휴식 10~20초, 8~10번이 알맞아요.',
     name: '타바타', ko: '20초 운동·10초 휴식', from: '인터벌 훈련',
     rule: '짧게 최대 강도로 운동하고 쉬기를 반복해요. 동작은 차례로 돌아가요.',
     tip: '짧지만 아주 힘들어요. 준비 운동을 충분히 한 뒤에 하세요.',
     fields: ['work', 'rest', 'rounds'], amounts: false, runWhere: ['시작 전', '마지막'],
   },
   race: {
+    good: '달리기와 근력 운동을 번갈아 해서 하이브리드 체력을 가장 직접 키워요.',
+    steps: ['한 번 달릴 거리를 정해요. 예를 들어 200m.', '달리기 → 동작 1 → 달리기 → 동작 2 … 이렇게 5번 반복해요.', '시간 제한 안에 끝내는 게 목표예요. 달린 뒤 바로 자세를 잡는 게 핵심이에요.'],
+    start: '처음이면 한 번에 100~200m, 시간 제한 15분으로 시작해 보세요.',
     name: '하이록스식', ko: '달리기 + 스테이션', from: '하이록스 방식',
     rule: '달리기와 동작(스테이션)을 번갈아 해요. 달리기 → 동작 1 → 달리기 → 동작 2 …',
     tip: '달리기에서 힘을 아껴야 스테이션에서 자세가 무너지지 않아요.',
@@ -50,16 +68,47 @@ export const FORMAT_KEYS = Object.keys(FORMATS);
 
 // 칸 이름·단위·범위·기본값
 export const FIELDS = {
-  rounds: { label: '라운드(바퀴)', unit: '번', min: 1, max: 20, def: 3 },
-  restMove: { label: '동작 사이 휴식', unit: '초', min: 0, max: 180, def: 15 },
-  restRound: { label: '라운드 사이 휴식', unit: '초', min: 0, max: 300, def: 60 },
-  cap: { label: '시간 제한', unit: '분', min: 3, max: 30, def: 15 },
-  min: { label: '전체 시간', unit: '분', min: 3, max: 20, def: 10 },
-  every: { label: '간격', unit: '분', min: 1, max: 3, def: 1 },
-  work: { label: '운동', unit: '초', min: 10, max: 60, def: 20 },
-  rest: { label: '휴식', unit: '초', min: 5, max: 60, def: 10 },
-  runM: { label: '한 번 달리기', unit: 'm', min: 50, max: 400, def: 200 },
+  rounds: { label: '라운드(바퀴)', unit: '번', min: 1, max: 20, def: 3, help: '동작 5개를 다 하면 1라운드예요.', presets: [2, 3, 4, 5] },
+  restMove: { label: '동작 사이 휴식', unit: '초', min: 0, max: 180, def: 15, help: '한 동작을 끝내고 다음 자리로 가면서 숨 고르는 시간', presets: [0, 10, 15, 20, 30] },
+  restRound: { label: '라운드 사이 휴식', unit: '초', min: 0, max: 300, def: 60, help: '5개를 다 돌고 쉬는 시간', presets: [30, 60, 90, 120] },
+  cap: { label: '시간 제한', unit: '분', min: 3, max: 30, def: 15, help: '이 시간이 되면 다 못 했어도 멈춰요', presets: [8, 10, 12, 15, 20] },
+  min: { label: '전체 시간', unit: '분', min: 3, max: 20, def: 10, help: '프로그램 전체를 하는 시간', presets: [6, 8, 10, 12, 15] },
+  every: { label: '간격', unit: '분', min: 1, max: 3, def: 1, help: '몇 분마다 새 동작을 시작할지', presets: [1, 2, 3] },
+  work: { label: '운동', unit: '초', min: 10, max: 60, def: 20, help: '한 번 운동하는 시간', presets: [20, 30, 40, 45] },
+  rest: { label: '휴식', unit: '초', min: 5, max: 60, def: 10, help: '한 번 쉬는 시간', presets: [10, 15, 20, 30] },
+  runM: { label: '한 번 달리기', unit: 'm', min: 50, max: 400, def: 200, help: '동작 앞마다 달리는 거리', presets: [100, 200, 300, 400] },
 };
+// 타바타는 '몇 번'(운동+휴식 한 쌍)이라 설명·추천값이 다름
+export const fieldInfo = (format, k) => (format === 'tabata' && k === 'rounds'
+  ? { ...FIELDS[k], label: '몇 번', help: '운동+휴식 한 쌍을 몇 번 할지. 동작은 차례로 돌아가요.', presets: [8, 10, 15, 20] }
+  : FIELDS[k]);
+export const RUN_PRESETS = [100, 200, 400, 800, 1000];
+/** 러닝 위치 설명 */
+export const RUN_WHERE_INFO = {
+  '라운드 시작': '라운드마다 시작할 때 한 번',
+  '라운드 끝': '라운드마다 끝날 때 한 번',
+  '동작 사이': '동작과 동작 사이마다',
+  '시작 전': '프로그램 시작 전에 한 번 (준비 운동처럼)',
+  '마지막': '프로그램 맨 끝에 한 번 (마무리)',
+};
+
+/** 장소 — 동작 자리(스테이션) 배치용. 배치는 선택 사항(제출 조건 아님) */
+export const PLACES = {
+  gym: { name: '체육관', desc: '농구 코트' },
+  field: { name: '운동장', desc: '트랙이 있는 운동장' },
+  hall: { name: '다목적실', desc: '매트를 까는 좁은 공간' },
+};
+export const PLACE_KEYS = Object.keys(PLACES);
+/** 기본 자리 (오각형으로 한 바퀴) */
+export const DEFAULT_SPOTS = [{ x: 22, y: 28 }, { x: 50, y: 18 }, { x: 78, y: 28 }, { x: 70, y: 76 }, { x: 30, y: 76 }];
+
+/** 순서대로 늘어놓은 동작 번호 목록으로 order 를 1~5 로 다시 매김 */
+export function applyOrder(g, idxList) {
+  const next = structuredClone(g);
+  idxList.forEach((i, pos) => { next.moves[i].order = pos + 1; });
+  return next;
+}
+
 // 타바타는 라운드 기본값이 다름 (다섯 동작을 두 바퀴)
 export const fieldDefault = (format, k) => (format === 'tabata' && k === 'rounds' ? 10 : FIELDS[k].def);
 

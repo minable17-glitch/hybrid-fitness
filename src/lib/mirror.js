@@ -11,7 +11,9 @@ export const LIVE_POLL_MS = 3000;     // 현황판 다시 읽기
 /** 학생 기기: 지금 보고 있는 위치 */
 export function readView(root, extra) {
   const head = document.querySelector('.app-header');
-  const hh = head ? Math.max(0, Math.round(head.getBoundingClientRect().bottom)) : 0;
+  // 교과서를 위에 고정해 두면 그 아래부터가 학생이 보는 설계도
+  const dock = root.querySelector('.tb-dock');
+  const hh = Math.max(0, Math.round(Math.max(head ? head.getBoundingClientRect().bottom : 0, dock ? dock.getBoundingClientRect().bottom : 0)));
   const anchors = [...root.querySelectorAll(MIRROR_ANCHORS)];
   let anchor = 0, dy = 0;
   for (let i = 0; i < anchors.length; i++) {

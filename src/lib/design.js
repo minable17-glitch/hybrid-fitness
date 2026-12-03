@@ -1,6 +1,8 @@
 // 설계도·채점 규칙 (순수 함수). 서버(schema.sql)의 design_errors / design_convert / perf_convert 와 같은 규칙.
 import { MOVE_COUNT, MOVE_AREAS, QUESTION_COUNT, AREAS, MIN_REASON } from './content';
-import { FORMATS, RUN_WHERE_ALIAS, programErrors, programEstimate } from './program';
+import { FORMATS, RUN_WHERE_ALIAS, PLACES, programErrors, programEstimate } from './program';
+
+const clamp = (v) => Math.min(96, Math.max(4, Math.round(v * 10) / 10));
 
 export function emptyDesign() {
   return {
@@ -8,6 +10,7 @@ export function emptyDesign() {
     format: 'circuit',
     restMove: '', restRound: '', rounds: '', runDist: '', runWhere: '',
     cap: '', min: '', every: '', work: '', rest: '', runM: '',
+    place: '', spots: [],   // 장소 배치: place = 'gym'|'field'|'hall', spots[i] = { x, y } (0~100 %) — 동작 i 의 스테이션 위치
   };
 }
 
@@ -19,6 +22,13 @@ export function normalizeDesign(data) {
   // 예전 형식(자세·안전을 한 칸 'form'에)으로 저장된 설계도는 '정확한 자세' 칸으로 옮김
   base.moves.forEach((m) => { if (m.form && !m.posture) m.posture = m.form; delete m.form; });
   for (const k of ['format', 'restMove', 'restRound', 'rounds', 'runDist', 'runWhere', 'cap', 'min', 'every', 'work', 'rest', 'runM']) if (data[k] != null) base[k] = data[k];
+  if (PLACES[data.place]) base.place = data.place;
+  if (Array.isArray(data.spots)) {
+    base.spots = Array.from({ length: MOVE_COUNT }, (_, i) => {
+      const p = data.spots[i];
+      return p && Number.isFinite(+p.x) && Number.isFinite(+p.y) ? { x: clamp(+p.x), y: clamp(+p.y) } : null;
+    });
+  }
   if (!FORMATS[base.format]) base.format = 'circuit';   // 형식이 없던 예전 설계도는 서킷
   if (RUN_WHERE_ALIAS[base.runWhere]) base.runWhere = RUN_WHERE_ALIAS[base.runWhere];
   return base;

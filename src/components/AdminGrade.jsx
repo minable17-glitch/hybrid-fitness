@@ -3,6 +3,7 @@ import { adminStudentDetail, adminSaveScore, adminUnlockDesign, adminResetPin } 
 import { MEASURES, SCORE_ITEMS, SCORE_MAX, MOVE_AREAS, WARN_MIN, QUESTION_COUNT, areaName, moveAreaName } from '../lib/content';
 import { normalizeDesign, estimate, moveLabel, weakShare, designConvert, diagSums, clsLabel, fmtSec, fmtNum, fmtTime } from '../lib/design';
 import { timeline, timelineSummary } from '../lib/program';
+import { PlaceMap } from './ProgramParts';
 import { gradingHints, cellState } from '../lib/grading';
 import { LogTable } from './AdminTables';
 import Distribution from './Distribution';
@@ -145,6 +146,11 @@ function Detail({ d, onUnlock, onPreview, onResetPin }) {
         <h3>⑤ 프로그램 구성</h3>
         <p><b>{timelineSummary(g)}</b></p>
         <p>예상 소요시간 <b className={e.total > WARN_MIN * 60 ? 'est over' : ''}>{fmtSec(e.total)}</b>{e.cap ? <span className="muted"> (시간 제한 {e.cap / 60}분)</span> : null}</p>
+        {(g.place || g.spots?.some(Boolean)) ? (
+          <details><summary className="muted">장소 배치 보기</summary>
+            <PlaceMap g={g} format={g.format} disabled onPlace={() => {}} />
+          </details>
+        ) : <p className="muted">장소 배치: 안 함 (선택 사항)</p>}
         <details><summary className="muted">진행표 보기 ({tl.segs.length}칸)</summary>
           <ol className="tl">{tl.segs.map((sg, k) => <li key={k} className={`tl-${sg.kind}`}>{sg.tag ? <span className="muted">{sg.tag} </span> : null}{sg.label} <span className="muted">{sg.sub}</span></li>)}</ol>
         </details>

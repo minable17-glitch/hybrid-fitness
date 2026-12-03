@@ -146,6 +146,14 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - **D 집중 모드**: `app_settings.focus` = {반: 끝나는 시각}, 켜면 60분 뒤 저절로 꺼짐. 학생 기기는 `live_ping` 답으로 받음(15초). 덫: history 두 칸 쌓기 + popstate 로 다시 채움, 화면 안 a[href] 클릭(capture), beforeunload. 풀리면 쌓은 칸만큼 history.go(-n). 집중 모드 중에는 새 버전 자동 새로고침을 미룸(`window.__hfFocus`, main.jsx). 홈 버튼·앱 전환은 못 막음.
 - 표: `live_status`, `live_enters`, `design_mirror` (RLS 켬, 정책 없음). 학생 화면 내용이 교사에게 실시간으로 보일 수 있다는 안내는 설계도 첫 안내 창에 아직 없음 — 필요하면 추가.
 
+## 5-8. 교과서 위에 고정 · 프로그램 구성 단계화 (2026-12-03 교사 요청)
+- **교과서 위에 고정** (`Textbook.jsx` TextbookPanel): 📖 교과서 보기 / 동작 칸마다 '📖 교과서 보며 쓰기'(그 동작 부위의 첫 장면으로 열림)를 누르면 교과서가 머리글 바로 아래에 sticky 로 붙고, 아래에서 설계도를 스크롤하며 쓴다. 크기 작게/보통/크게(30/42/58vh, localStorage `hybrid_tb_dock`), ⛶ 전체 화면(예전 방식), ✕ 닫기. 머리글 높이는 직접 재서 붙임. 열 때 누른 칸이 화면에서 같은 자리에 있게 스크롤을 맞춤. 고정 중에는 `.pin`(목표 부위)이 sticky 를 멈춤.
+  - 교과서 창 안에는 input·select 를 두지 않는다(거울 칸 순서). 거울 `readView` 의 hh 는 교과서 창 아래쪽까지로 잡음.
+- **프로그램 구성 5단계** (`DesignStep.jsx` #formatCard, 조각은 `ProgramParts.jsx`): ① 방식 고르기(어떻게 해요?·이럴 때 좋아요·처음이라면·내 동작으로 하면) ② 순서 정하기(☰ 끌기 + ↑↓, `applyOrder`가 order 1~5 다시 매김) ③ 횟수·시간·라운드(− + 버튼, 추천값, 도움말, '모든 동작을 한 번에') ④ 러닝(거리 추천값, 위치는 설명 붙은 버튼 `[data-runwhere]`) ⑤ 장소에 자리 정하기(선택: 체육관/운동장/다목적실 그림 위에 동그라미 끌기, 하는 순서 화살표).
+  - 끌기는 포인터 이벤트(설계도 화면이 HTML drop 을 막기 때문). 손을 뗄 때 한 번만 저장.
+  - 새 데이터: `design.data.place`('gym'|'field'|'hall'), `design.data.spots`[i] = {x,y}(0~100%). **선택 사항이라 서버 design_errors·SQL 변경 없음.** 채점 화면 ⑤에 '장소 배치 보기'.
+  - 미리 보기에 시간 띠(운동·휴식·러닝 색 막대).
+
 ## 6. 설계도 화면 보안 (PRD)
 
 `DesignStep.jsx`
