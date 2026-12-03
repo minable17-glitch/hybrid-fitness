@@ -106,7 +106,7 @@ export const SCORE_ITEMS = [
   { label: '① 목표 부위 선정과 반영', short: '①', max: 2 },
   { label: '② 근육 부위', short: '②', max: 2 },
   { label: '③ 자세·안전', short: '③', max: 2 },
-  { label: '④ 일상 활용', short: '④', max: 2 },
+  { label: '④ 일상·스포츠 활용', short: '④', max: 2 },
   { label: '⑤ 프로그램 구성', short: '⑤', max: 2 },
 ];
 export const SCORE_MAX = SCORE_ITEMS.reduce((t, s) => t + s.max, 0);

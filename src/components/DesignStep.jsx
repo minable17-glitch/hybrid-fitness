@@ -350,7 +350,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
               <div className="field"><label>안전 유의사항</label><small className="fhint"><b>잘못된 자세</b>와 다칠 수 있는 <b>부상 부위</b>를 꼭 넣어서 써요.</small>{text(`moves.${i}.safety`, `${lb} 안전 유의사항`, m.safety, true, '잘못된 자세 + 부상 부위 (예: 허리를 꺾고 반동을 쓰면 허리를 다칠 수 있음)')}
                 {!String(m.safety || '').trim() && (String(m.posture || '').trim() || String(m.name || '').trim()) && <div className="warn-text" data-swarn={i}>안전 칸이 비어 있으면 이 동작은 △ 처리됩니다</div>}</div>
             </div>
-            <div className="field"><label>일상 활용</label>{text(`moves.${i}.daily`, `${lb} 일상 활용`, m.daily, true, '이 동작을 일상 어디에 쓰나요? (예: 무거운 가방 들 때)')}</div>
+            <div className="field"><label>일상·스포츠 활용</label><small className="fhint">이 동작이 <b>일상</b>이나 <b>스포츠</b>의 어떤 움직임과 닮았는지 써요. 딱 맞는 게 없으면, 이 운동을 하면 일상이나 스포츠에서 <b>어디에 도움이 되는지</b> 써요.</small>{text(`moves.${i}.daily`, `${lb} 일상·스포츠 활용`, m.daily, true, '예: 무거운 가방을 들 때 / 농구에서 점프할 때 / 오래 달려도 덜 지쳐서 축구 후반전에 도움이 됨')}</div>
             <div className="grid2">
               <div className="field"><label>순서</label>
                 <select value={m.order ?? ''} disabled={!editable} data-d={`moves.${i}.order`} onChange={(ev) => set(`moves.${i}.order`, ev.target.value)}>

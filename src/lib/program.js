@@ -278,7 +278,7 @@ export function programErrors(g) {
     if (blank(m.link)) e.push(`${lb} 근거 ③ 연결`);
     if (muscleN(m) < 2) e.push(`${lb} 사용 근육 (2개 이상)`);
     if (blank(m.posture)) e.push(`${lb} 정확한 자세`);
-    if (blank(m.daily)) e.push(`${lb} 일상 활용`);
+    if (blank(m.daily)) e.push(`${lb} 일상·스포츠 활용`);
     if (F.amounts && !(num(m.val) > 0)) e.push(`${lb} 횟수/시간`);
     if (!(num(m.order) >= 1)) e.push(`${lb} 순서`);
   });

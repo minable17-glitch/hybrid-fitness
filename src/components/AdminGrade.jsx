@@ -169,7 +169,7 @@ function Detail({ d, onUnlock, onPreview, onResetPin }) {
               <span className="muted"> ({m.order ? `${m.order}번째` : '순서 -'}, {Number(m.val) > 0 ? `${m.val}${m.mode}` : '-'})</span></h3>
             <div className="grid2">
               <div><div className="muted">② 사용 근육 ({muscleCount(m)}개)</div><div className={`ro ${muscleCount(m) >= 2 ? 'ok' : muscleCount(m) === 1 ? 'short' : 'empty'}`}>{m.muscles.filter((x) => String(x).trim()).map((x, k) => <span className="mu-chip" key={k}>{x}</span>)}</div></div>
-              <div><div className="muted">④ 일상 활용</div><div className={`ro ${cellState(m.daily)}`}>{m.daily}</div></div>
+              <div><div className="muted">④ 일상·스포츠 활용</div><div className={`ro ${cellState(m.daily)}`}>{m.daily}</div></div>
               <div><div className="muted">③ 자세</div><div className={`ro ${cellState(m.posture)}`}>{m.posture}</div></div>
               <div><div className="muted">③ 안전</div><div className={`ro ${cellState(m.safety)}`}>{m.safety}</div></div>
             </div>
