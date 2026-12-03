@@ -348,11 +348,11 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
               {mN === 1 && <div className="warn-text" data-mwarn={i}>2개 이상 적어주세요</div>}
             </div>
             <div className="grid2">
-              <div className="field"><label>정확한 자세</label>{text(`moves.${i}.posture`, `${lb} 정확한 자세`, m.posture, true, '핵심 포인트 (예: 무릎이 발끝을 넘지 않게)')}</div>
-              <div className="field"><label>안전 유의사항</label>{text(`moves.${i}.safety`, `${lb} 안전 유의사항`, m.safety, true, '다칠 수 있는 지점과 예방법 (예: 반동 쓰면 허리 다침)')}
+              <div className="field"><label>정확한 자세</label><small className="fhint">교과서의 <b>단계별 동작 따라해보기</b>와 <b>바른 자세</b>를 활용해서 써요.</small>{text(`moves.${i}.posture`, `${lb} 정확한 자세`, m.posture, true, '핵심 포인트 (예: 무릎이 발끝을 넘지 않게)')}</div>
+              <div className="field"><label>안전 유의사항</label><small className="fhint"><b>잘못된 자세</b>와 다칠 수 있는 <b>부상 부위</b>를 꼭 넣어서 써요.</small>{text(`moves.${i}.safety`, `${lb} 안전 유의사항`, m.safety, true, '잘못된 자세 + 부상 부위 (예: 허리를 꺾고 반동을 쓰면 허리를 다칠 수 있음)')}
                 {!String(m.safety || '').trim() && (String(m.posture || '').trim() || String(m.name || '').trim()) && <div className="warn-text" data-swarn={i}>안전 칸이 비어 있으면 이 동작은 △ 처리됩니다</div>}</div>
             </div>
-            <div className="field"><label>일상 활용</label>{text(`moves.${i}.daily`, `${lb} 일상 활용`, m.daily, true, '이 힘을 일상 어디에 쓰나요? (예: 무거운 가방 들 때)')}</div>
+            <div className="field"><label>일상 활용</label>{text(`moves.${i}.daily`, `${lb} 일상 활용`, m.daily, true, '이 동작을 일상 어디에 쓰나요? (예: 무거운 가방 들 때)')}</div>
             <div className="grid2">
               <div className="field"><label>순서</label>
                 <select value={m.order ?? ''} disabled={!editable} data-d={`moves.${i}.order`} onChange={(ev) => set(`moves.${i}.order`, ev.target.value)}>
