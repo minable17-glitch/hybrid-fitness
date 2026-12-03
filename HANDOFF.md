@@ -221,3 +221,8 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 ### 5-13. 하이록스식 설명·시간 제한 삭제, 장소 배치 삭제 (2026-12-03)
 - 하이록스식: `game/ask/record/example`(실제 대회 8스테이션) 추가. `fields` 에서 `cap` 제거 → 서버 `design_errors` 도 같이 변경 (SQL: 하이록스_시간제한_삭제).
 - 장소에 자리 정하기(5단계)는 화면에서 뺌 (학생·채점 모두). `PlaceMap` 컴포넌트와 저장된 `place·spots` 는 남아 있지만 쓰지 않음.
+
+### 5-14. 이탈 기록·붙여넣기 차단을 앱 전체로 (2026-12-03)
+- `src/lib/guard.js`: `useGuard`(이탈 기록)·`useNoPaste`·`awayKey`. `StudentApp` 에서 로그인 뒤 모든 단계에 적용, 설계도 제출 전까지. 이탈 메모(note)에 '자가진단 화면'처럼 화면 이름이 남음.
+- 헤더 아래 안내 한 줄(`#guardNote`). SQL 변경 없음 (`log_activity` 의 note 그대로 사용).
+- 실시간 현황판·거울·집중 모드(`useLive`, `useMirrorPush`, `useFocusTrap`)는 그대로 설계도 화면에서만.

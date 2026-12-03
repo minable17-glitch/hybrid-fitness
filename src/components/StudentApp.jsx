@@ -10,6 +10,7 @@ import { normalizeDesign, diagDone, estimate, clsLabel } from '../lib/design';
 import { targetAreas } from '../lib/weak';
 import { DiagStep, MeasureStep, ResultStep, LibraryStep } from './StudentSteps';
 import DesignStep from './DesignStep';
+import { useGuard, useNoPaste, awayKey } from '../lib/guard';
 import { Modal, useToast, useHeaderHeight } from './ui';
 
 const STEPS = [
@@ -20,7 +21,6 @@ const STEPS = [
   { key: 'design', label: '설계도' },
 ];
 const cacheKey = (no) => `hybrid_state_${no}`;
-export const awayKey = (no) => `hybrid_away_${no}`;
 
 function designFromServer(d) {
   return { data: normalizeDesign(d?.data), status: d?.status || '작성 중', submittedAt: d?.submittedAt || null, rev: Number(d?.rev) || 0 };
@@ -136,6 +136,12 @@ export default function StudentApp({ student, onLogout }) {
   }, [runSec]);
 
   const submitted = state?.design.status === '제출';
+  // 화면 이탈 기록·붙여넣기 차단은 앱 전체에서 (설계도를 제출하기 전까지). 어느 화면에서 나갔는지 메모로 남김
+  const guardOn = !!state && !!step && !submitted && !sessionLost;
+  const guardNote = useRef('');
+  guardNote.current = step ? `${STEPS.find((x) => x.key === step)?.label || step} 화면` : '';
+  useGuard({ active: guardOn, studentNo: student.studentNo, noteRef: guardNote });
+  useNoPaste(guardOn);
   const done = state && {
     diag: diagDone(state.diag.answers),
     measure: diagDone(state.diag.answers),   // 측정 기록은 선생님이 등록 → 학생은 보기만
@@ -234,6 +240,7 @@ export default function StudentApp({ student, onLogout }) {
             </button>
           ))}
         </nav>
+        {guardOn && <div className="guard-note" id="guardNote">👀 이 앱을 쓰는 동안 다른 앱이나 탭으로 나갔다 오면 기록돼요 (감점이 아니라 선생님 확인용)</div>}
       </div>
       <div className="app-main">
         {sessionLost && (

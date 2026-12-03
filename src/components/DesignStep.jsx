@@ -12,56 +12,9 @@ import { livePing, liveBeacon, mirrorPush } from '../lib/api';
 import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS, LIVE_PING_MS } from '../lib/mirror';
 import { Modal } from './ui';
 
-const awayKey = (no) => `hybrid_away_${no}`;
 const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'work', 'rest', 'runM'];
 
-/**
- * 설계도 화면 보안 (PRD):
- *  - 붙여넣기·끌어 놓기·우클릭 차단 (paste/drop/contextmenu + beforeinput insertFromPaste)
- *  - 한 번에 많은 글자가 늘면(키보드 클립보드·음성 입력) '의심 입력' 기록
- *  - 다른 탭·앱으로 나갔다 오면(visibilitychange·blur) 1초 이상일 때 '이탈' 기록
- *  - 첫 진입 안내 팝업의 확인을 눌러야 작성·기록 시작
- * 기록은 오프라인 큐(appendLog)에 쌓였다가 서버로 전송된다.
- */
-function useGuard({ active, studentNo }) {
-  const away = useRef(null);
-  useEffect(() => {
-    if (!active) return undefined;
-    const start = () => {
-      if (away.current) return;
-      away.current = Date.now();
-      try { localStorage.setItem(awayKey(studentNo), String(away.current)); } catch { /* 무시 */ }
-    };
-    const end = (force) => {
-      if (!away.current) return;
-      if (!force && (document.hidden || !document.hasFocus())) return;
-      const s = away.current;
-      away.current = null;
-      try { localStorage.removeItem(awayKey(studentNo)); } catch { /* 무시 */ }
-      if (Date.now() - s >= 1000) appendLog({ type: 'leave', start: s, end: Date.now() });
-    };
-    const onVis = () => (document.hidden ? start() : end());
-    const onBlur = () => {
-      // 태블릿에서 선택 목록(select)이 열릴 때 창 포커스가 빠지는 경우는 제외
-      if (document.activeElement?.tagName === 'SELECT') return;
-      // 앱 안 교과서 창(iframe)을 누르면 창 포커스가 iframe 으로 가지만 앱을 떠난 게 아님
-      if (document.activeElement?.tagName === 'IFRAME') return;
-      start();
-    };
-    const onFocus = () => end();
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('blur', onBlur);
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('pagehide', start);
-    return () => {
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('blur', onBlur);
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('pagehide', start);
-      end(true);   // 화면을 떠날 때(다른 단계로 이동) 진행 중이던 이탈은 마무리
-    };
-  }, [active, studentNo]);
-}
+// 이탈 기록(useGuard)은 앱 전체에서 하도록 lib/guard.js 로 옮김 (2026-12-03). 여기는 붙여넣기 차단·의심 입력 기록만.
 
 /**
  * 실시간 현황판용 소식 — 들어옴(enter) · 15초마다(here) · 나감(away, keepalive) · 돌아옴(back).
@@ -162,7 +115,6 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
   const [allVal, setAllVal] = useState('');
   const boxRef = useRef(null);
   const g = design.data;
-  useGuard({ active: editable && introOk && !preview, studentNo });
 
   // 실시간 현황판·거울·집중 모드 — 학생 본인 화면에서만 (미리보기·거울 화면 제외), 제출 전까지
   const real = !preview && !mirror && !submitted;
@@ -616,7 +568,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
       )}
       {editable && !introOk && !mirror && (
         <Modal title="설계도 작성 전에 꼭 읽어 주세요" buttons={[{ label: '확인하고 작성 시작', onClick: () => setIntroOk(true) }]}>
-          <p>이 화면은 <b>붙여넣기가 안 되고</b>, 다른 탭이나 앱으로 <b>나갔다 오면 기록</b>됩니다.</p>
+          <p>이 화면은 <b>붙여넣기가 안 되고</b>, 다른 탭이나 앱으로 <b>나갔다 오면 기록</b>됩니다. (나갔다 온 기록은 자가진단부터 앱 전체에서 남아요.)</p>
           <p className="muted">기록은 감점이 아니라 선생님이 확인하는 용도예요. 알림·화면 꺼짐도 기록될 수 있으니, 그런 일이 있었다면 선생님께 말씀드리면 돼요.</p>
         </Modal>
       )}
