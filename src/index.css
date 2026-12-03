@@ -422,3 +422,4 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
   .tb-dock .tb-panel-links { padding: 5px 8px; }
   .mv-tb { float: none; display: inline-block; margin-left: 6px; }
 }
+.warn-text { color: #b45309; }

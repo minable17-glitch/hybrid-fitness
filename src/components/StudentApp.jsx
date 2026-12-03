@@ -250,7 +250,7 @@ export default function StudentApp({ student, onLogout }) {
         )}
         {step === 'result' && (
           <ResultStep answers={state.diag.answers} vals={state.measure.vals} run={state.run} sex={state.me?.sex} weak={state.weak}
-            editable={s.diagOpen && !submitted} submitted={submitted} showToast={showToast}
+            editable={(s.diagOpen || s.designOpen) && !submitted} submitted={submitted} showToast={showToast}
             onChange={(w) => commit('weak', w)} next={nextBtn('library', '동작 라이브러리')} />
         )}
         {step === 'library' && (
@@ -260,6 +260,7 @@ export default function StudentApp({ student, onLogout }) {
         {step === 'design' && (
           <DesignStep key={`${state.design.status}`} studentNo={student.studentNo} design={state.design} weak={state.weak} runSec={runSec}
             settings={s} onChange={(data) => commit('design', { ...state.design, data })} onSubmit={doSubmit} showToast={showToast}
+            onWeakChange={(w) => commit('weak', w)} weakEditable={s.diagOpen || s.designOpen}
             onSaveNow={async () => { await flushAll(); showToast(myPendingCount() ? '연결이 끊겨 기기에 보관했어요' : '저장했어요'); }} />
         )}
       </div>

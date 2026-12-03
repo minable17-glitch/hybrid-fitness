@@ -60,7 +60,7 @@ export default function StudentPreview({ detail: d, onClose }) {
             {step === 'design' && (
               <DesignStep studentNo={d.student.studentNo} design={design} weak={weak} runSec={d.student.runSec}
                 settings={{ designOpen: true, suspiciousChars: 20 }} onChange={(data) => setDesign((g) => ({ ...g, data }))}
-                onSubmit={fakeSubmit} onSaveNow={notSaved} showToast={showToast} preview />
+                onSubmit={fakeSubmit} onSaveNow={notSaved} showToast={showToast} preview onWeakChange={setWeak} weakEditable />
             )}
           </div>
         </div>

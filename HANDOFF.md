@@ -154,6 +154,11 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
   - 새 데이터: `design.data.place`('gym'|'field'|'hall'), `design.data.spots`[i] = {x,y}(0~100%). **선택 사항이라 서버 design_errors·SQL 변경 없음.** 채점 화면 ⑤에 '장소 배치 보기'.
   - 미리 보기에 시간 띠(운동·휴식·러닝 색 막대).
 
+## 5-9. 목표 부위를 설계도 화면에서도 고치기 (2026-12-03 교사 요청)
+- 설계도 화면 맨 위 '목표 부위' 카드(`#weakCard`, `#dwtarget`·`#dwreason`)에서 진단 결과 단계와 **같은 값**을 고친다 (`onWeakChange` → commit('weak')). 붙여넣기 막기·의심 입력 기록도 설계도 화면 규칙을 따름.
+- 고칠 수 있는 때: 자가진단 **또는** 설계도가 열려 있고, 설계도 제출 전. 서버 `save_weak` 도 `diag_open or design_open` 로 바꿈 (SQL: 목표부위_설계도에서도_수정.sql).
+- 최종 제출 전에 목표 부위·이유(10자 이상)가 비어 있으면 빈칸 목록에 같이 나옴 (화면 검사만, 서버 submit_design 은 그대로).
+
 ## 6. 설계도 화면 보안 (PRD)
 
 `DesignStep.jsx`

@@ -567,7 +567,8 @@ declare
   v_areas text[];
   v_reason text := left(coalesce(p_reason, ''), 1000);
 begin
-  if not (select diag_open from app_settings where id = 1) then
+  -- 목표 부위는 진단 결과 단계와 설계도 화면 두 곳에서 고칠 수 있음 (2026-12-03): 자가진단 또는 설계도가 열려 있으면 저장
+  if not (select diag_open or design_open from app_settings where id = 1) then
     return jsonb_build_object('ok', false, 'code', 'CLOSED', 'settings', settings_public());
   end if;
   if exists (select 1 from designs where student_no = me.student_no and status = '제출') then

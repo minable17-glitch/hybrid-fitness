@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCENES, areaName, moveAreaName } from '../lib/content';
+import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, MIN_REASON, TEXTBOOK_LINKS, TEXTBOOK_SCENES, areaName, moveAreaName } from '../lib/content';
 import { designErrors, moveLabel, weakShare, fmtSec, fmtTime } from '../lib/design';
 import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS } from '../lib/program';
 import { NumStep, OrderList, PlaceMap, TimeRibbon } from './ProgramParts';
@@ -145,7 +145,7 @@ function useFocusTrap(on, onBlocked) {
   }, [on]);
 }
 
-export default function DesignStep({ studentNo, design, weak, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror }) {
+export default function DesignStep({ studentNo, design, weak, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror, onWeakChange, weakEditable }) {
   const submitted = design.status === '제출';
   // 미리보기(교사)는 열기/닫기와 상관없이 눌러 볼 수 있게 — 저장·기록은 하지 않음
   const editable = (preview || !!settings.designOpen) && !submitted;
@@ -250,8 +250,24 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
     onChange(next);
   }
 
+  // 목표 부위·선택 이유 — 진단 결과 단계와 같은 값을 여기서도 고침
+  const canWeak = !!onWeakChange && !!weakEditable && !submitted;
+  const rlen = String(weak.reason || '').trim().length;
+  function setWeak(next, prevReason) {
+    if (!canWeak) return;
+    if (!preview && next.reason !== prevReason) {
+      const delta = String(next.reason).length - String(prevReason ?? '').length;
+      if (delta >= (settings.suspiciousChars || 20)) appendLog({ type: 'paste', field: '목표 부위 선택 이유', at: Date.now(), delta });
+    }
+    onWeakChange(next);
+  }
+
   function askSubmit() {
-    const errs = designErrors(g);
+    const errs = [
+      ...(weak.areas.length === 1 ? [] : ['목표 부위']),
+      ...(rlen >= MIN_REASON ? [] : [`목표 부위 선택 이유 (${MIN_REASON}자 이상)`]),
+      ...designErrors(g),
+    ];
     if (errs.length) {
       setDialog({ title: '아직 비어 있는 칸이 있어요', body: <ul>{errs.map((x) => <li key={x}>{x}</li>)}</ul> });
       return;
@@ -296,6 +312,26 @@ export default function DesignStep({ studentNo, design, weak, runSec, settings, 
         <h2>하이브리드 체력 프로그램 설계도</h2>
         <button type="button" className="btn btn-outline btn-sm" style={{ float: 'right' }} onClick={(e) => openTb(null, null, e.currentTarget)} id="dtextbook">📖 교과서 보기</button>
         <p className="muted" style={{ margin: 0 }}>동작 5개를 직접 적고, 동작마다 부위를 골라요. 목표 부위와 같은 동작은 배경색이 칠해져요. 이 화면은 붙여넣기가 안 되고, 나갔다 오면 기록돼요.</p>
+      </div>
+
+      <div className="card" id="weakCard">
+        <h2>목표 부위</h2>
+        <p className="muted" style={{ marginTop: 0 }}>진단 결과에서 고른 목표 부위와 이유예요. 설계하면서 생각이 바뀌면 여기서 바로 고쳐도 돼요. 진단 결과 화면과 같은 내용이에요.</p>
+        <div className="grid2 weak-grid">
+          <div className="field"><label htmlFor="dwtarget">목표 부위</label>
+            <select id="dwtarget" value={weak.areas[0] || ''} disabled={!canWeak}
+              onChange={(e) => setWeak({ areas: e.target.value ? [e.target.value] : [], reason: weak.reason }, weak.reason)}>
+              <option value="">선택</option>
+              {MOVE_AREAS.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
+            </select>
+          </div>
+          <div className="field"><label htmlFor="dwreason">선택 이유</label>
+            <textarea id="dwreason" rows={3} value={weak.reason || ''} disabled={!canWeak} autoComplete="off" spellCheck={false}
+              placeholder="측정 기록, 평균 대비 위치, 자가진단 중 무엇을 보고 골랐나요?"
+              onChange={(e) => setWeak({ areas: weak.areas, reason: e.target.value }, weak.reason)} />
+            <div className={`muted ${rlen < MIN_REASON ? 'warn-text' : ''}`}>{rlen < MIN_REASON ? `조금 더 자세히 적어 주세요 (${rlen}/${MIN_REASON}자 이상)` : `${rlen}자`}</div>
+          </div>
+        </div>
       </div>
 
       <div className="card share" id="share">
