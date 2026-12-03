@@ -213,7 +213,7 @@ begin
     lb := '동작 ' || (i + 1);
     if coalesce(trim(m ->> 'name'), '') = '' then e := e || (lb || ' 동작명'); end if;
     -- 2026-12-03: 목표 부위·종류(보완/향상)·근거 3칸을 동작마다 적음 (맨 위 목표 부위 카드는 없앰)
-    if coalesce(m ->> 'area', '') not in ('push', 'pull', 'core', 'legEnd', 'legPow', 'cardio') then e := e || (lb || ' 목표 부위'); end if;
+    if coalesce(m ->> 'area', '') not in ('push', 'pull', 'core', 'legEnd', 'legPow', 'cardio', 'flex') then e := e || (lb || ' 목표 부위'); end if;
     if coalesce(m ->> 'kind', '') not in ('보완', '향상') then e := e || (lb || ' 보완/향상'); end if;
     if coalesce(trim(m ->> 'situation'), '') = '' then e := e || (lb || ' 근거 ① 상황'); end if;
     if coalesce(trim(m ->> 'evidence'), '') = '' then e := e || (lb || ' 근거 ② 증거'); end if;
@@ -728,7 +728,7 @@ begin
         'studentNo', r.student_no, 'className', r.class_name, 'number', r.number, 'name', r.name,
         'runText', r.run_text, 'runSec', r.run_sec, 'sex', r.sex, 'hasPin', r.pin_hash is not null,
         'diag', coalesce(d.done, false), 'measure', coalesce(m.done, false), 'weak', coalesce((select count(*) = 5 from jsonb_array_elements(case when jsonb_typeof(g.data -> 'moves') = 'array' then g.data -> 'moves' else '[]'::jsonb end) mv
-                          where mv ->> 'area' in ('push', 'pull', 'core', 'legEnd', 'legPow', 'cardio') and mv ->> 'kind' in ('보완', '향상')), false),
+                          where mv ->> 'area' in ('push', 'pull', 'core', 'legEnd', 'legPow', 'cardio', 'flex') and mv ->> 'kind' in ('보완', '향상')), false),
         'designStatus', g.status, 'submittedAt', g.submitted_at, 'estMin', g.est_min,
         'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0), 'maxDelta', coalesce(l.max_delta, 0),
         'score', case when sc.student_no is null then null else to_jsonb(sc) - 'student_no' end

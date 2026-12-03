@@ -49,7 +49,7 @@ export const AREA_QUESTIONS = (() => {
 })();
 export const QUESTION_COUNT = AREA_QUESTIONS.reduce((n, l) => n + l.length, 0);
 export const ANSWERS = ['쉽다', '가끔 힘듦', '자주 힘듦'];
-export const areaName = (key) => AREAS.find((a) => a.key === key)?.name || key;
+export const areaName = (key) => AREAS.find((a) => a.key === key)?.name || MOVE_AREAS.find((a) => a.key === key)?.name || key;
 
 // 측정 기록: 학생이 입력하지 않고, 선생님이 팝스 시트를 명렬표와 함께 불러와 채운다 (빈 값은 '기록 없음').
 // key 는 schema.sql 의 compute_averages / admin_import_roster 와 맞춰야 함
@@ -92,6 +92,7 @@ export const MOVE_AREAS = [
   { key: 'legEnd', name: '하체 지구력' },
   { key: 'legPow', name: '하체 순발력' },
   { key: 'cardio', name: '심폐지구력' },   // 2026-12-03 추가 (버피·마운틴 클라이머·줄넘기 같은 동작)
+  { key: 'flex', name: '유연성' },         // 2026-12-03 추가 (스트레칭·가동성 동작)
 ];
 export const moveAreaName = (key) => MOVE_AREAS.find((a) => a.key === key)?.name || '';
 export const RUN_WHERE = ['시작 전', '라운드마다', '마지막'];
