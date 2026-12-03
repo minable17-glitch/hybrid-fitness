@@ -3,7 +3,7 @@ import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCE
 import { designErrors, moveLabel, weakShare, fmtSec, fmtTime, joinMuscles, muscleCount, MUSCLE_MAX } from '../lib/design';
 import { WEAK_KINDS, REASON_PARTS, REASON_SOURCES, targetAreas } from '../lib/weak';
 import { ResultSummary } from './StudentSteps';
-import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, TOGETHER_NOTE, CF3, CF3_NOTE, STEP3, emomTable } from '../lib/program';
+import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, TOGETHER_NOTE, ROUND_NOTE, CF3, CF3_NOTE, STEP3, emomTable } from '../lib/program';
 import { NumStep, OrderList, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
@@ -388,6 +388,11 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
           <b>{F.name}</b>{F.read ? ` (${F.read})` : ''} <span className="muted">— {F.ko} ({F.from})</span>
           {F.game && <p className="fmt-game">🎮 <b>게임으로 비유하면</b> {F.game} <span className="muted">· 핵심 질문: {F.ask}</span></p>}
           <p>{F.rule}</p>
+          <div className="fmt-round" id="roundNote">
+            <b>🔁 라운드란?</b> {ROUND_NOTE}
+            {orderedMoves(g).some((m) => m.name) && <div className="muted">내 프로그램의 1라운드: {orderedMoves(g).map((m) => `${m.name || `동작 ${m.i + 1}`}${F.amounts && Number(m.val) > 0 ? ` ${m.val}${m.mode}` : ''}`).join(' → ')}</div>}
+            <div>{F.round}</div>
+          </div>
           <div className="fmt-how"><b>어떻게 해요?</b>
             <ol>{F.steps.map((x) => <li key={x}>{x}</li>)}</ol>
           </div>
