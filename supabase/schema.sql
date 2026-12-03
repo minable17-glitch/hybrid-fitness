@@ -950,6 +950,8 @@ create table if not exists live_status (
   last_seen_at timestamptz not null default now(),
   away_since timestamptz
 );
+-- 2026-12-03: 실시간 현황판을 앱 전체로 넓힘 → 지금 보고 있는 단계 (diag | measure | result | library | design)
+alter table live_status add column if not exists step text;
 -- 설계도 화면에 들어온 기록 (오늘 시각표용)
 create table if not exists live_enters (
   id bigserial primary key,
@@ -985,12 +987,15 @@ language sql stable as $$
 $$;
 
 -- 학생: 설계도 화면에서 15초마다 / 나갈 때 / 돌아올 때. 답에 집중 모드 끝 시각을 같이 준다
-create or replace function live_ping(p_state text, p_at bigint default null) returns jsonb
+-- 2026-12-03: p_step 추가 (예전 2칸짜리 함수는 지움 — 이름이 같으면 호출이 헷갈림)
+drop function if exists live_ping(text, bigint);
+create or replace function live_ping(p_state text, p_at bigint default null, p_step text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   me roster%rowtype := me_student();
   v_locked boolean;
   v_at timestamptz := now();
+  v_step text := case when p_step in ('diag', 'measure', 'result', 'library', 'design') then p_step end;
 begin
   v_locked := exists (select 1 from designs where student_no = me.student_no and status = '제출');
   if p_at is not null then
@@ -999,10 +1004,11 @@ begin
   end if;
   -- 제출해서 잠긴 뒤에는 상태를 받지 않는다 (제출하고 나가는 건 이탈이 아님)
   if not v_locked and p_state in ('enter', 'here', 'away', 'back') then
-    insert into live_status (student_no, entered_at, last_seen_at, away_since)
-    values (me.student_no, now(), now(), case when p_state = 'away' then v_at end)
+    insert into live_status (student_no, entered_at, last_seen_at, away_since, step)
+    values (me.student_no, now(), now(), case when p_state = 'away' then v_at end, v_step)
     on conflict (student_no) do update set
       last_seen_at = now(),
+      step = coalesce(v_step, live_status.step),
       entered_at = case when p_state = 'enter' then now() else live_status.entered_at end,
       away_since = case when p_state = 'away' then coalesce(live_status.away_since, v_at) else null end;
     if p_state = 'enter' then insert into live_enters (student_no) values (me.student_no); end if;
@@ -1010,7 +1016,7 @@ begin
   return jsonb_build_object('focusUntil', focus_for(me.class_name), 'locked', v_locked);
 end;
 $$;
-grant execute on function live_ping(text, bigint) to anon, authenticated;
+grant execute on function live_ping(text, bigint, text) to anon, authenticated;
 
 -- 학생: 지금 화면(아직 저장 안 된 설계도 포함) + 보고 있는 위치. 답의 watched = 선생님이 지금 보고 있는지
 create or replace function mirror_push(p_data jsonb, p_view jsonb) returns jsonb
@@ -1052,7 +1058,7 @@ begin
       select jsonb_agg(jsonb_build_object(
         'studentNo', r.student_no, 'number', r.number, 'name', r.name,
         'designStatus', g.status, 'submittedAt', g.submitted_at,
-        'enteredAt', ls.entered_at, 'lastSeenAt', ls.last_seen_at, 'awaySince', ls.away_since,
+        'enteredAt', ls.entered_at, 'lastSeenAt', ls.last_seen_at, 'awaySince', ls.away_since, 'step', ls.step,
         'events', coalesce((
           select jsonb_agg(x order by x ->> 'at') from (
             select jsonb_build_object('kind', 'enter', 'at', e.at) x from live_enters e where e.student_no = r.student_no and e.at >= t0
@@ -1089,7 +1095,7 @@ begin
     'mirror', case when m.data is null then null else jsonb_build_object('data', m.data, 'view', m.view, 'updatedAt', m.updated_at) end,
     'design', (select jsonb_build_object('data', data, 'status', status, 'submittedAt', submitted_at, 'updatedAt', updated_at) from designs where student_no = r.student_no),
     'weak', (select jsonb_build_object('areas', areas, 'reason', reason) from weaknesses where student_no = r.student_no),
-    'live', (select jsonb_build_object('lastSeenAt', last_seen_at, 'awaySince', away_since) from live_status where student_no = r.student_no and last_seen_at >= seoul_today()));
+    'live', (select jsonb_build_object('lastSeenAt', last_seen_at, 'awaySince', away_since, 'step', step) from live_status where student_no = r.student_no and last_seen_at >= seoul_today()));
 end;
 $$;
 grant execute on function admin_mirror(text) to anon, authenticated;

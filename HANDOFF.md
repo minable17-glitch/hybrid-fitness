@@ -226,3 +226,9 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - `src/lib/guard.js`: `useGuard`(이탈 기록)·`useNoPaste`·`awayKey`. `StudentApp` 에서 로그인 뒤 모든 단계에 적용, 설계도 제출 전까지. 이탈 메모(note)에 '자가진단 화면'처럼 화면 이름이 남음.
 - 헤더 아래 안내 한 줄(`#guardNote`). SQL 변경 없음 (`log_activity` 의 note 그대로 사용).
 - 실시간 현황판·거울·집중 모드(`useLive`, `useMirrorPush`, `useFocusTrap`)는 그대로 설계도 화면에서만.
+
+### 5-15. 실시간 현황판을 앱 전체로 (2026-12-03)
+- `useLive(active, step)` 를 `lib/guard.js` 로 옮겨 `StudentApp` 에서 호출 (제출 전까지 모든 단계). 단계가 바뀌면 바로 `here` 소식.
+- `live_status.step` 추가, `live_ping(p_state, p_at, p_step)` (예전 2칸 함수는 drop), `admin_live`·`admin_mirror` 가 step 을 돌려줌. SQL: 실시간_앱전체.
+- SQL 전에는 `livePing` 이 p_step 없이 다시 보내서 예전처럼 동작 (단계 이름만 안 나옴).
+- 거울(화면 그대로 보기)·집중 모드 덫은 그대로 설계도 화면만. 다른 단계에 있으면 거울 창 위에 '○○ 화면 보는 중'으로 표시.

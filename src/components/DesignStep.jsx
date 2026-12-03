@@ -8,41 +8,13 @@ import { NumStep, OrderList, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
 import { appendLog } from '../lib/offlineQueue';
-import { livePing, liveBeacon, mirrorPush } from '../lib/api';
-import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS, LIVE_PING_MS } from '../lib/mirror';
+import { mirrorPush } from '../lib/api';
+import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS } from '../lib/mirror';
 import { Modal } from './ui';
 
 const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'work', 'rest', 'runM'];
 
 // 이탈 기록(useGuard)은 앱 전체에서 하도록 lib/guard.js 로 옮김 (2026-12-03). 여기는 붙여넣기 차단·의심 입력 기록만.
-
-/**
- * 실시간 현황판용 소식 — 들어옴(enter) · 15초마다(here) · 나감(away, keepalive) · 돌아옴(back).
- * 답으로 받는 집중 모드 끝 시각을 돌려준다.
- */
-function useLive(active) {
-  const [focusUntil, setFocusUntil] = useState(null);
-  useEffect(() => {
-    if (!active) return undefined;
-    let alive = true;
-    const take = (r) => { if (alive && r) setFocusUntil(r.locked ? null : r.focusUntil ? Date.parse(r.focusUntil) : null); };
-    const ping = (st) => livePing(st, Date.now()).then(take).catch(() => {});
-    ping('enter');
-    const id = setInterval(() => { if (!document.hidden) ping('here'); }, LIVE_PING_MS);
-    const onVis = () => (document.hidden ? liveBeacon('away') : ping('back'));
-    const onHide = () => liveBeacon('away');
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('pagehide', onHide);
-    return () => {
-      alive = false;
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('pagehide', onHide);
-      liveBeacon('away');   // 앱 안 다른 단계로 가도 설계도 화면을 떠난 것
-    };
-  }, [active]);
-  return focusUntil;
-}
 
 /** 학생 화면 거울 — 선생님이 볼 때만 1.5초, 아니면 8초에 한 번 (같은 내용이면 30초 동안 안 보냄) */
 function useMirrorPush(active, rootRef, dataRef, extraRef) {
@@ -100,7 +72,7 @@ function useFocusTrap(on, onBlocked) {
   }, [on]);
 }
 
-export default function DesignStep({ studentNo, design, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror, diag }) {
+export default function DesignStep({ studentNo, design, runSec, settings, onChange, onSubmit, onSaveNow, showToast, preview, mirror, diag, focusUntil = null }) {
   const submitted = design.status === '제출';
   // 미리보기(교사)는 열기/닫기와 상관없이 눌러 볼 수 있게 — 저장·기록은 하지 않음
   const editable = (preview || !!settings.designOpen) && !submitted;
@@ -118,7 +90,6 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
 
   // 실시간 현황판·거울·집중 모드 — 학생 본인 화면에서만 (미리보기·거울 화면 제외), 제출 전까지
   const real = !preview && !mirror && !submitted;
-  const focusUntil = useLive(real);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!focusUntil) return undefined;

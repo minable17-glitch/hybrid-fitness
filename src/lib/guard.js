@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { appendLog } from './offlineQueue';
+import { livePing, liveBeacon } from './api';
+import { LIVE_PING_MS } from './mirror';
 
 export const awayKey = (no) => `hybrid_away_${no}`;
 
@@ -61,4 +63,38 @@ export function useNoPaste(active) {
     types.forEach((t) => document.addEventListener(t, block));
     return () => types.forEach((t) => document.removeEventListener(t, block));
   }, [active]);
+}
+
+/**
+ * 실시간 현황판용 소식 (앱 전체, 2026-12-03) — 지금 보는 단계(step)와 함께: 들어옴(enter) · 15초마다(here) · 나감(away, keepalive) · 돌아옴(back).
+ * 답으로 받는 집중 모드 끝 시각을 돌려준다.
+ */
+export function useLive(active, step) {
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const [focusUntil, setFocusUntil] = useState(null);
+  useEffect(() => {
+    if (!active) return undefined;
+    let alive = true;
+    const take = (r) => { if (alive && r) setFocusUntil(r.locked ? null : r.focusUntil ? Date.parse(r.focusUntil) : null); };
+    const ping = (st) => livePing(st, Date.now(), stepRef.current).then(take).catch(() => {});
+    ping('enter');
+    const id = setInterval(() => { if (!document.hidden) ping('here'); }, LIVE_PING_MS);
+    const onVis = () => (document.hidden ? liveBeacon('away') : ping('back'));
+    const onHide = () => liveBeacon('away');
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+      liveBeacon('away');   // 로그아웃·제출 등으로 앱을 떠남
+    };
+  }, [active]);
+  // 단계를 옮기면 바로 알림
+  useEffect(() => {
+    if (active && step) livePing('here', Date.now(), step).catch(() => {});
+  }, [active, step]);
+  return focusUntil;
 }

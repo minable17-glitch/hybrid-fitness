@@ -10,7 +10,7 @@ import { normalizeDesign, diagDone, estimate, clsLabel } from '../lib/design';
 import { targetAreas } from '../lib/weak';
 import { DiagStep, MeasureStep, ResultStep, LibraryStep } from './StudentSteps';
 import DesignStep from './DesignStep';
-import { useGuard, useNoPaste, awayKey } from '../lib/guard';
+import { useGuard, useNoPaste, useLive, awayKey } from '../lib/guard';
 import { Modal, useToast, useHeaderHeight } from './ui';
 
 const STEPS = [
@@ -142,6 +142,8 @@ export default function StudentApp({ student, onLogout }) {
   guardNote.current = step ? `${STEPS.find((x) => x.key === step)?.label || step} 화면` : '';
   useGuard({ active: guardOn, studentNo: student.studentNo, noteRef: guardNote });
   useNoPaste(guardOn);
+  // 실시간 현황판 소식도 앱 전체에서 (어느 단계를 보는지 함께)
+  const focusUntil = useLive(!!state && !!step && !submitted, step);
   const done = state && {
     diag: diagDone(state.diag.answers),
     measure: diagDone(state.diag.answers),   // 측정 기록은 선생님이 등록 → 학생은 보기만
@@ -265,7 +267,7 @@ export default function StudentApp({ student, onLogout }) {
             onViewed={() => commit('library', { viewed: true })} next={nextBtn('design', '설계도 작성')} />
         )}
         {step === 'design' && (
-          <DesignStep key={`${state.design.status}`} studentNo={student.studentNo} design={state.design} runSec={runSec}
+          <DesignStep key={`${state.design.status}`} focusUntil={focusUntil} studentNo={student.studentNo} design={state.design} runSec={runSec}
             diag={{ answers: state.diag.answers, vals: state.measure.vals, run: state.run, sex: state.me?.sex }}
             settings={s} onChange={(data) => commit('design', { ...state.design, data })} onSubmit={doSubmit} showToast={showToast}
             onSaveNow={async () => { await flushAll(); showToast(myPendingCount() ? '연결이 끊겨 기기에 보관했어요' : '저장했어요'); }} />

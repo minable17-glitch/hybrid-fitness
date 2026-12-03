@@ -80,8 +80,14 @@ let lastToken = null;
 async function rememberToken() {
   try { const { data } = await supabase.auth.getSession(); lastToken = data.session?.access_token || null; } catch { /* 무시 */ }
 }
-export async function livePing(state, at = null) {
+// p_step(지금 보는 단계)은 2026-12-03 SQL을 돌린 뒤에만 서버가 받음 → 못 받으면 예전 방식으로 한 번 더
+let stepOk = true;
+export async function livePing(state, at = null, step = null) {
   void rememberToken();
+  if (stepOk && step) {
+    try { return await rpc('live_ping', { p_state: state, p_at: at, p_step: step }); }
+    catch (e) { if (!/p_step|live_ping|schema cache|function/i.test(e.message || '')) throw e; stepOk = false; }
+  }
   return rpc('live_ping', { p_state: state, p_at: at });
 }
 /** 화면을 떠나는 순간에도 가도록 keepalive 로 보냄 (탭이 닫혀도 전송) */

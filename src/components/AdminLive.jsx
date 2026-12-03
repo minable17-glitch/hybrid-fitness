@@ -6,6 +6,8 @@ import DesignStep from './DesignStep';
 import { useToast } from './ui';
 
 const hms = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const STEP_NAME = { diag: '자가진단', measure: '측정 기록', result: '진단 결과', library: '동작 라이브러리', design: '설계도' };
+const STEP_ICON = { diag: '📝', measure: '📏', result: '📊', library: '📚', design: '✍️' };
 const secTxt = (s) => (s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`);
 
 /** 서버 시각 기준 '지금' (선생님 PC 시계가 틀려도 N초째가 맞게) */
@@ -61,8 +63,8 @@ export default function AdminLive({ cls }) {
     <button type="button" key={s.studentNo} className={`live-row ${s.state}`} data-live={s.studentNo} onClick={() => setWatch(s.studentNo)}>
       <span className="live-name"><b>{s.number}</b> {s.name}</span>
       <span className="live-state">
-        {s.state === 'away' && <>🚪 나가 있음 <b>{secTxt(Math.max(0, Math.round((now - Date.parse(s.awaySince)) / 1000)))}째</b></>}
-        {s.state === 'here' && <>✍️ 보는 중</>}
+        {s.state === 'away' && <>🚪 {STEP_NAME[s.step] ? `${STEP_NAME[s.step]}에서 ` : ''}나가 있음 <b>{secTxt(Math.max(0, Math.round((now - Date.parse(s.awaySince)) / 1000)))}째</b></>}
+        {s.state === 'here' && <span data-step={s.step || ''}>{STEP_ICON[s.step] || '👀'} <b>{STEP_NAME[s.step] || '앱'}</b> 보는 중</span>}
         {s.state === 'stale' && <>📴 소식 없음 ({secTxt(Math.round((now - Date.parse(s.lastSeenAt)) / 1000))} 전)</>}
         {s.state === 'none' && <span className="muted">아직 안 들어옴</span>}
         {s.state === 'done' && <>✅ 제출함 <span className="muted">{s.submittedAt ? hms(s.submittedAt).slice(0, 5) : ''}</span></>}
@@ -81,7 +83,7 @@ export default function AdminLive({ cls }) {
     <>
       <div className="card row between">
         <div>
-          <b>{clsLabel(cls)} 설계도 화면 실시간</b>{' '}
+          <b>{clsLabel(cls)} 앱 화면 실시간</b>{' '}
           <span className="muted">보는 중 {by('here').length} · 나가 있음 {away.length} · 소식 없음 {by('stale').length} · 안 들어옴 {by('none').length} · 제출 {by('done').length}</span>
         </div>
         <div className="row">
@@ -90,10 +92,10 @@ export default function AdminLive({ cls }) {
             : <button className="btn btn-primary btn-sm" type="button" id="focusOn" onClick={() => toggleFocus(true)}>🔒 집중 모드 켜기 (60분)</button>}
         </div>
       </div>
-      <div className="msg msg-info">3초마다 새로 읽어요. 학생을 누르면 그 학생이 지금 쓰는 설계도 화면을 실시간으로 볼 수 있어요.
+      <div className="msg msg-info">3초마다 새로 읽어요. 학생이 앱의 어느 단계(자가진단·측정 기록·진단 결과·동작 라이브러리·설계도)를 보고 있는지 나와요. 학생을 누르면 그 학생의 설계도 화면을 실시간으로 볼 수 있어요.
         집중 모드는 제출 전까지 뒤로가기·링크·새로고침을 막아요(홈 버튼·앱 전환은 막을 수 없고, 그건 '나가 있음'으로 보여요).</div>
       {away.length > 0 && <div className="card live-group away"><h3>🚪 지금 나가 있음</h3>{away.map(row)}</div>}
-      <div className="card live-group"><h3>설계도 쓰는 중</h3>{[...by('here'), ...by('stale')].sort((a, b) => a.number - b.number).map(row)}
+      <div className="card live-group"><h3>지금 앱 보는 중 <span className="muted" id="stepCount" style={{ fontWeight: 400, fontSize: 13 }}>{Object.keys(STEP_NAME).map((k) => `${STEP_NAME[k]} ${by('here').filter((x) => x.step === k).length}`).join(' · ')}</span></h3>{[...by('here'), ...by('stale')].sort((a, b) => a.number - b.number).map(row)}
         {!by('here').length && !by('stale').length && <p className="muted">없어요</p>}</div>
       {by('none').length > 0 && <div className="card live-group"><h3>아직 안 들어옴 (오늘)</h3>{by('none').map(row)}</div>}
       {by('done').length > 0 && <div className="card live-group"><h3>✅ 제출함</h3>{by('done').map(row)}</div>}
@@ -162,10 +164,11 @@ function MirrorView({ studentNo, onClose }) {
   const st = m?.student;
   const live = m?.live;
   const updAgo = mir?.updatedAt ? Math.max(0, Math.round((now - Date.parse(mir.updatedAt)) / 1000)) : null;
-  let status = <span className="muted">설계도 화면에 아직 안 들어왔어요</span>;
+  const stepTxt = STEP_NAME[live?.step] ? `${STEP_NAME[live.step]} 화면 ` : '';
+  let status = <span className="muted">오늘 아직 앱에 안 들어왔어요</span>;
   if (saved?.status === '제출') status = <>✅ 제출함</>;
   else if (live?.awaySince) status = <b className="n">🚪 나가 있음 {secTxt(Math.max(0, Math.round((now - Date.parse(live.awaySince)) / 1000)))}째</b>;
-  else if (live?.lastSeenAt && (now - Date.parse(live.lastSeenAt)) / 1000 <= LIVE_STALE_SEC) status = <>✍️ 보는 중</>;
+  else if (live?.lastSeenAt && (now - Date.parse(live.lastSeenAt)) / 1000 <= LIVE_STALE_SEC) status = <>{STEP_ICON[live.step] || '👀'} {stepTxt}보는 중{live.step && live.step !== 'design' ? ' (아래는 이 학생의 설계도)' : ''}</>;
   else if (live?.lastSeenAt) status = <>📴 화면에 없음</>;
 
   return (
@@ -180,7 +183,7 @@ function MirrorView({ studentNo, onClose }) {
       <div className="mirror-wrap" ref={wrapRef}>
         {error && <div className="msg msg-error">{error}</div>}
         {!m && !error && <div className="card">불러오는 중…</div>}
-        {m && !raw && <div className="card muted">아직 이 학생의 설계도 화면 소식이 없어요. 학생이 설계도 단계에 들어오면 보여요.</div>}
+        {m && !raw && <div className="card muted">아직 이 학생의 설계도 화면 소식이 없어요. {stepTxt ? `지금은 ${stepTxt}을 보고 있어요. ` : ''}학생이 설계도 단계에 들어오면 화면이 보여요.</div>}
         {m && raw && (
           <div style={{ width: w * scale, height: (h - hh) * scale, margin: '0 auto' }}>
             <div className="mirror-box" ref={boxRef} style={{ width: w, height: h - hh, transform: `scale(${scale})` }}>
