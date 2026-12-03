@@ -468,3 +468,17 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .reason-tbl td { vertical-align: top; font-size: 13px; }
 .reason-tbl td.ro-td.empty { background: var(--danger-soft); }
 .mu-chip { display: inline-block; background: #fff; border: 1px solid var(--border-color); border-radius: 99px; padding: 1px 8px; margin: 1px 3px 1px 0; font-size: 13px; }
+
+/* 크로스핏 3대 방식 설명·EMOM 시간표 */
+.fmt-game, .fmt-rec { background: #fff; border-radius: 10px; padding: 8px 10px; border: 1px solid var(--border-color); }
+.fmt-ex { background: #fff; border-radius: 10px; border: 1px solid var(--border-color); padding: 6px 10px; margin: 6px 0; }
+.fmt-ex summary { cursor: pointer; font-weight: 700; color: var(--primary); }
+.fmt-ex ul { margin: 6px 0; padding-left: 20px; }
+.cf3-wrap { overflow-x: auto; }
+.cf3 { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+.cf3 th, .cf3 td { border: 1px solid var(--border-color); padding: 5px 8px; text-align: left; }
+.cf3 th { background: var(--surface-alt); white-space: nowrap; }
+.cf3 tr.on td { background: var(--primary-soft); }
+.cf3 tr.bad td { background: #fdecea; }
+.step3-note { background: var(--surface-alt); border-radius: 10px; padding: 8px 12px; margin: 0 0 8px; font-size: 14px; }
+.emom-box { border: 1.5px dashed var(--primary); border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }

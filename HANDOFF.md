@@ -211,3 +211,9 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 ### 5-11. 동작별 횟수·시간은 프로그램 구성 3단계에서 (2026-12-03)
 - 동작 카드의 '횟수 또는 시간' 입력을 3단계 표(`#amtList`, 행 `data-amt`)로 옮김. `data-d=moves.i.mode / moves.i.val` 은 그대로.
 - 행마다 횟수(회)/시간(초) 선택 + −/+ (회 1씩, 초 5씩). '모든 동작에 적용'은 표 아래에 유지. 데이터·SQL 변경 없음.
+
+### 5-12. 포타임·AMRAP·EMOM 설명과 구성 화면 (2026-12-03)
+- `FORMATS` 에 `game`(게임 비유)·`ask`(핵심 질문)·`record`(기록 읽는 법)·`example`·`caution` 추가. 방식 설명에 예시(`#fmtExample`)·세 방식 비교표(`#cf3`)는 `<details>` (입력 칸 없음 → 미러 앵커 그대로).
+- 3단계 제목·안내는 `STEP3`, 칸 이름·도움말은 `fieldInfo` 가 방식별로 덮어씀 (AMRAP '제한 시간' 등). 검사 규칙·SQL 변경 없음.
+- EMOM: `emomTable(g)` 로 분별 시간표(`#emomTable`, 예상 걸리는 시간·쉬는 시간), 종 횟수가 5의 배수가 아니면 안내.
+- 타이머 AMRAP 기록은 `amrapResult` → "5라운드 + 7개".

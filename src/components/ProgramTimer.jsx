@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { timeline, FORMATS } from '../lib/program';
+import { timeline, FORMATS, amrapResult } from '../lib/program';
 
 const mmss = (ms) => {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -55,7 +55,7 @@ export default function ProgramTimer({ design, runSec, onClose }) {
         const sec = Math.ceil(left / 1000);
         if (sec <= 3 && sec > 0 && s.lastBeep !== `${s.idx}-${sec}`) { s.lastBeep = `${s.idx}-${sec}`; beep(660); }
         if (left <= 0) {
-          if (seg.kind === 'amrap') s.result = `${Math.floor(s.done / seg.items.length)}라운드 + ${s.done % seg.items.length}동작`;
+          if (seg.kind === 'amrap') s.result = amrapResult(seg.items, s.done);
           next();
         }
       }
@@ -118,7 +118,7 @@ export default function ProgramTimer({ design, runSec, onClose }) {
           <div className="timer-label" id="tmlabel">{label}</div>
           <div className="timer-sub">{sub}</div>
           <div className="timer-big" id="tmbig">{big}</div>
-          {seg.kind === 'amrap' && <div className="timer-sub">완료 {Math.floor(s.done / seg.items.length)}라운드 + {s.done % seg.items.length}동작</div>}
+          {seg.kind === 'amrap' && <div className="timer-sub">완료 {amrapResult(seg.items, s.done)}</div>}
           <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}>
             {(!seg.dur || seg.kind === 'amrap') && <button type="button" className="btn btn-accent timer-btn" onClick={tapDone} id="tmdone">다 했어요 ▶</button>}
             <button type="button" className="btn btn-outline" onClick={() => { s.paused = !s.paused; force((x) => x + 1); }} id="tmpause">{s.paused ? '계속 ▶' : '잠깐 멈춤 ⏸'}</button>

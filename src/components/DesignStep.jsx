@@ -3,7 +3,7 @@ import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCE
 import { designErrors, moveLabel, weakShare, fmtSec, fmtTime, joinMuscles, muscleCount, MUSCLE_MAX } from '../lib/design';
 import { WEAK_KINDS, REASON_PARTS, REASON_SOURCES, targetAreas } from '../lib/weak';
 import { ResultSummary } from './StudentSteps';
-import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, PLACE_FORMATS, TOGETHER_NOTE } from '../lib/program';
+import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, PLACE_FORMATS, TOGETHER_NOTE, CF3, CF3_NOTE, STEP3, emomTable } from '../lib/program';
 import { NumStep, OrderList, PlaceMap, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
@@ -436,11 +436,33 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
           ))}
         </div>
         <div className="fmt-desc">
-          <b>{F.name}</b> <span className="muted">— {F.ko} ({F.from})</span>
+          <b>{F.name}</b>{F.read ? ` (${F.read})` : ''} <span className="muted">— {F.ko} ({F.from})</span>
+          {F.game && <p className="fmt-game">🎮 <b>게임으로 비유하면</b> {F.game} <span className="muted">· 핵심 질문: {F.ask}</span></p>}
           <p>{F.rule}</p>
           <div className="fmt-how"><b>어떻게 해요?</b>
             <ol>{F.steps.map((x) => <li key={x}>{x}</li>)}</ol>
           </div>
+          {F.record && <p className="fmt-rec" id="fmtRecord">📝 <b>기록</b> {F.record.what} → <b>{F.record.better}</b> <span className="muted">({F.record.how})</span></p>}
+          {F.example && (
+            <details className="fmt-ex" id="fmtExample">
+              <summary>예시로 보기: {F.example.title}</summary>
+              <ul>{F.example.items.map((x) => <li key={x}>{x}</li>)}</ul>
+              {F.example.lines.map((x) => <p key={x}>{x}</p>)}
+            </details>
+          )}
+          {F.caution && <p>⚠️ {F.caution}</p>}
+          {CF3.includes(f) && (
+            <details className="fmt-ex" id="cf3">
+              <summary>포타임 · AMRAP · EMOM 한눈에 비교</summary>
+              <p>{CF3_NOTE}</p>
+              <div className="cf3-wrap"><table className="cf3">
+                <thead><tr><th>이름</th><th>게임으로 비유하면</th><th>핵심 질문</th><th>기록</th></tr></thead>
+                <tbody>{CF3.map((k) => (
+                  <tr key={k} className={k === f ? 'on' : ''}><td><b>{FORMATS[k].name}</b></td><td>{FORMATS[k].game}</td><td>{FORMATS[k].ask}</td><td>{FORMATS[k].record.better}</td></tr>
+                ))}</tbody>
+              </table></div>
+            </details>
+          )}
           <p>👍 <b>이럴 때 좋아요</b> {F.good}</p>
           <p>🌱 <b>처음이라면</b> {F.start}</p>
           <p className="muted">💡 {F.tip}</p>
@@ -454,8 +476,9 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
           <span className="muted pstep-sub">☰를 잡고 끌거나 ↑↓를 눌러요</span></div>
         <OrderList g={g} disabled={!editable} showAmount={F.amounts} onOrder={(l) => onChange(applyOrder(g, l))} />
 
-        <div className="pstep"><span className="pstep-n">3</span><b>{F.amounts ? '횟수·시간·라운드 정하기' : '시간·횟수 정하기'}</b></div>
+        <div className="pstep"><span className="pstep-n">3</span><b>{STEP3[f].title}</b></div>
         {F.amounts && (<>
+          {STEP3[f].amt && <p className="step3-note" id="step3Note">{STEP3[f].amt}</p>}
           <p className="muted" style={{ margin: '0 0 6px' }}>동작마다 <b>횟수(회)</b>로 할지 <b>시간(초)</b>으로 할지 고르고, 숫자를 정해요. 동작마다 달라도 돼요. (예: 스쿼트 15회, 플랭크 30초)</p>
           <div className="amtlist" id="amtList">
             {orderedMoves(g).map((m, pos) => {
@@ -490,6 +513,26 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
             <NumStep key={k} path={k} value={g[k]} info={fieldInfo(f, k)} disabled={!editable} onSet={(v) => set(k, v)} />
           ))}
         </div>
+        {f === 'emom' && (() => {
+          const et = emomTable(g); const show = et.rows.slice(0, 10);
+          return et.n > 0 && (
+            <div className="emom-box" id="emomTable">
+              <b>🔔 내 EMOM 시간표</b> <span className="muted">종이 {et.n}번 울려요{et.even ? ` · 동작마다 ${et.per}번씩` : ''}</span>
+              <div className="cf3-wrap"><table className="cf3">
+                <thead><tr><th>시간</th><th>할 일</th><th>걸리는 시간(예상)</th><th>쉬는 시간</th></tr></thead>
+                <tbody>{show.map((r) => (
+                  <tr key={r.at} className={r.rest != null && r.rest <= 0 ? 'bad' : ''}>
+                    <td>{r.at}</td><td>{r.name} {r.amt || <span className="muted">횟수 미정</span>}</td>
+                    <td>{r.est > 0 ? `약 ${r.est}초` : '-'}</td>
+                    <td>{r.rest == null ? '-' : r.rest > 0 ? `약 ${r.rest}초` : '⚠️ 쉬는 시간 없음'}</td>
+                  </tr>
+                ))}{et.rows.length > 10 && <tr><td colSpan="4" className="muted">… 같은 순서로 {et.rows[et.rows.length - 1].at}까지</td></tr>}</tbody>
+              </table></div>
+              <span className="muted">횟수 1개는 약 {REP_SEC}초로 계산했어요. 뒤로 갈수록 느려져서 쉬는 시간이 줄어들어요.</span>
+            </div>
+          );
+        })()}
+        {F.record && <p className="step3-note">📝 <b>내 기록은</b> {F.record.what}로 적어요. {F.record.better}이에요. <span className="muted">({F.record.how})</span></p>}
 
         <div className="pstep"><span className="pstep-n">4</span><b>러닝 포함</b> <span className="muted pstep-sub">(선택) 넣지 않아도 돼요</span></div>
         {f === 'race' ? (
