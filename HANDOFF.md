@@ -235,3 +235,7 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 
 ### 5-16. 훈련 방식 설명 그림 (2026-12-03)
 - `public/formats/{round,circuit,fortime,amrap,emom,tabata,race}.webp` (선생님이 GPT로 만든 그림). `FORMAT_IMG`·`formatImg` (program.js).
+
+### 5-17. 횟수로만 정하는 방식·EMOM 연달아 하기 (2026-12-03)
+- `REPS_ONLY`(포타임·AMRAP·EMOM·하이록스식)는 시간(초) 선택이 없음. `orderedMoves` 가 mode 를 회로 보고, 방식 전환·수정 때 저장값도 회로 맞춤. 서킷만 횟수/시간 선택.
+- EMOM `emomRep`(1~4, 선택 칸 — 서버 검사 없음): 같은 동작을 몇 번 연달아 할지. 진행표·시간표·타이머에 반영. SQL 변경 없음.

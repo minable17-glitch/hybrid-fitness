@@ -53,7 +53,7 @@ export const FORMATS = {
     together: true,
     good: '쉬는 시간이 저절로 생겨서 자세를 끝까지 지키기 좋아요.',
     game: '1분마다 종이 울리는 수업', ask: '매분 정해진 동작을 해냈나?',
-    steps: ['1분이 시작되면 그 차례의 동작을 정한 횟수만큼 해요.', '일찍 끝내면 남은 시간은 쉬어요. 못 끝냈으면 쉬는 시간 없이 다음 동작이 바로 시작돼요.', '다음 1분이 시작되면 다음 동작을 해요. 5번 동작까지 하면 다시 1번부터 돌아가요.'],
+    steps: ['1분이 시작되면 그 차례의 동작을 정한 횟수만큼 해요.', '일찍 끝내면 남은 시간은 쉬어요. 못 끝냈으면 쉬는 시간 없이 다음 동작이 바로 시작돼요.', '다음 1분이 시작되면 다음 동작을 해요. 5번 동작까지 하면 다시 1번부터 돌아가요. (같은 동작을 2~4번 연달아 하고 넘어가게 정할 수도 있어요.)'],
     record: { what: '매분 정한 횟수를 다 해낸 횟수', better: '모든 분을 다 해내면 성공', how: '예: 10분 중 10번 성공' },
     example: { title: '6분 EMOM, 매분 버피 5개', items: ['0:00 버피 5개 → 25초 걸림, 35초 쉼', '1:00 버피 5개 → 28초 걸림, 32초 쉼', '2:00 버피 5개 → 33초 걸림, 27초 쉼', '… 5:00 버피 5개 → 45초 걸림, 15초 쉼'], lines: ['뒤로 갈수록 힘들어서 동작이 느려지고 쉬는 시간이 줄어드는 게 포인트예요.', '6분 동안 매분 5개를 다 했다면 성공이에요. (총 30개)', '응용: 홀수 분에는 스쿼트 10개, 짝수 분에는 윗몸일으키기 8개처럼 번갈아 해요. 우리 프로그램은 동작 5개가 1분씩 차례로 돌아가요.'] },
     caution: '1분 안에 못 끝낼 만큼 횟수를 많이 잡으면 쉬는 시간이 없어져요.',
@@ -92,6 +92,13 @@ export const FORMATS = {
   },
 };
 export const FORMAT_KEYS = Object.keys(FORMATS);
+/** 횟수로만 정하는 방식 (2026-12-03): 포타임·AMRAP·EMOM·하이록스식은 '몇 개'가 기준이라 시간(초) 선택이 없음. 서킷만 횟수/시간 선택 */
+export const REPS_ONLY = ['fortime', 'amrap', 'emom', 'race'];
+export const repsOnly = (f) => REPS_ONLY.includes(f);
+/** EMOM: 같은 동작을 몇 번 연달아 할지 (1 = 매번 다음 동작으로). 선택 칸이라 서버 검사는 없음 */
+export const EMOM_REP = { label: '같은 동작을 연달아', unit: '번', min: 1, max: 4, def: 1, presets: [1, 2, 3, 4],
+  help: '1번이면 종이 울릴 때마다 다음 동작으로 바뀌어요. 3번이면 스쿼트 3번 → 푸시업 3번처럼 한 동작을 연달아 해요.' };
+export const emomRepOf = (g) => { const v = Math.round(Number(g?.emomRep)); return v >= EMOM_REP.min && v <= EMOM_REP.max ? v : 1; };
 
 // 칸 이름·단위·범위·기본값
 export const FIELDS = {
@@ -127,22 +134,22 @@ export const CF3_NOTE = '세 가지는 모두 "시간을 어떻게 쓰느냐"가
 /** 3단계 제목·동작별 횟수 안내 (방식마다 다름) */
 export const STEP3 = {
   circuit: { title: '횟수·시간·라운드 정하기' },
-  fortime: { title: '할 일 정하기 (횟수·라운드·시간 제한)', amt: '한 라운드에 동작마다 몇 개(몇 초) 할지 정해요. 이 5개를 다 하면 1라운드예요.' },
-  amrap: { title: '한 라운드와 제한 시간 정하기', amt: '한 라운드에 동작마다 몇 개(몇 초) 할지 정해요. 제한 시간 동안 이 라운드를 계속 반복하니까 조금 적게 잡아요.' },
+  fortime: { title: '할 일 정하기 (횟수·라운드·시간 제한)', amt: '한 라운드에 동작마다 몇 개 할지 정해요. 이 5개를 다 하면 1라운드예요.' },
+  amrap: { title: '한 라운드와 제한 시간 정하기', amt: '한 라운드에 동작마다 몇 개 할지 정해요. 제한 시간 동안 이 라운드를 계속 반복하니까 조금 적게 잡아요.' },
   emom: { title: '매분 할 일과 전체 시간 정하기', amt: '종이 울릴 때마다 할 횟수를 정해요. 30~40초 안에 끝낼 수 있어야 쉬는 시간이 생겨요.' },
   tabata: { title: '시간·횟수 정하기' },
-  race: { title: '횟수·시간·달리기 거리 정하기' },
+  race: { title: '횟수와 달리기 거리 정하기', amt: '달린 뒤 스테이션마다 몇 개 할지 정해요.' },
 };
 /** EMOM 시간표 — 몇 분째에 어떤 동작, 예상 걸리는 시간·쉬는 시간 */
 export function emomTable(g) {
   const ev = Math.max(1, num(g.every) || 1), total = num(g.min) || 0, n = Math.max(0, Math.floor(total / ev));
-  const ms = orderedMoves(g);
+  const ms = orderedMoves(g), rp = emomRepOf(g);
   const rows = [];
   for (let i = 0; i < n; i++) {
-    const m = ms[i % ms.length], est = moveSec(m);
-    rows.push({ at: `${i * ev}:00`, name: m.name || `동작 ${m.i + 1}`, amt: amountTxt(m), est, rest: est > 0 ? ev * 60 - est : null });
+    const m = ms[Math.floor(i / rp) % ms.length], est = moveSec(m);
+    rows.push({ at: `${i * ev}:00`, name: m.name || `동작 ${m.i + 1}`, amt: amountTxt(m), est, rest: est > 0 ? ev * 60 - est : null, first: i % rp === 0 });
   }
-  return { rows, even: n > 0 && n % ms.length === 0, per: n / ms.length, n, ev };
+  return { rows, even: n > 0 && n % (ms.length * rp) === 0, per: n / ms.length, n, ev, rep: rp };
 }
 export const RUN_PRESETS = [100, 200, 400, 800, 1000];
 /** 러닝 위치 설명 */
@@ -184,7 +191,8 @@ export const formatOf = (g) => (FORMATS[g?.format] ? g.format : 'circuit');
 
 /** 순서대로 정렬한 동작 (순서를 안 정한 동작은 뒤에) */
 export function orderedMoves(g) {
-  return g.moves.map((m, i) => ({ ...m, i }))
+  const ro = repsOnly(formatOf(g));
+  return g.moves.map((m, i) => ({ ...m, i, ...(ro ? { mode: '회' } : {}) }))
     .sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99) || a.i - b.i);
 }
 const moveSec = (m) => (num(m.val) > 0 ? (m.mode === '초' ? num(m.val) : num(m.val) * REP_SEC) : 0);
@@ -229,7 +237,7 @@ export function timeline(g, runSec) {
     if (ms.length) segs.push({ kind: 'amrap', label: `AMRAP ${P('min')}분`, sub: ms.map((m) => `${m.name} ${amountTxt(m)}`).join(' → '), dur: P('min') * 60, est: P('min') * 60, items: ms.map((m) => work(m)) });
   } else if (f === 'emom') {
     const ev = Math.max(1, P('every')), n = Math.max(1, Math.floor(P('min') / ev));
-    if (ms.length) for (let i = 0; i < n; i++) { const m = ms[i % ms.length]; push(work(m, { dur: ev * 60, est: ev * 60, sub: `${amountTxt(m)} 하고 남은 시간 쉬기`, tag: `${i * ev + 1}분째` })); }
+    if (ms.length) for (let i = 0; i < n; i++) { const m = ms[Math.floor(i / emomRepOf(g)) % ms.length]; push(work(m, { dur: ev * 60, est: ev * 60, sub: `${amountTxt(m)} 하고 남은 시간 쉬기`, tag: `${i * ev + 1}분째` })); }
   } else if (f === 'tabata') {
     const W = P('work'), Rr = P('rest'), n = Math.max(1, P('rounds'));
     if (ms.length) for (let i = 0; i < n; i++) { push(work(ms[i % ms.length], { dur: W, est: W, sub: `${W}초 최대한`, tag: `${i + 1}/${n}` })); if (i < n - 1) push(rest(Rr)); }
@@ -302,9 +310,12 @@ export function programHints(g, runSec) {
   const f = formatOf(g), h = [];
   if (f === 'emom') {
     const ev = (num(g.every) || 1) * 60;
-    g.moves.forEach((m, i) => { if (moveSec(m) > ev * 0.75) h.push(`동작 ${i + 1}은 ${Math.round(ev / 60)}분 간격 안에 끝내기 어려워요. 횟수를 줄여 보세요.`); });
-    const n = Math.floor((num(g.min) || 0) / (ev / 60));
-    if (n > 0 && n % MOVE_COUNT !== 0) h.push(`종이 ${n}번 울려서 동작마다 하는 횟수가 달라요. 전체 시간을 ${Math.max(1, Math.round(n / MOVE_COUNT)) * MOVE_COUNT * (ev / 60)}분으로 하면 똑같이 맞아요.`);
+    orderedMoves(g).forEach((m) => { const i = m.i; if (moveSec(m) > ev * 0.75) h.push(`동작 ${i + 1}은 ${Math.round(ev / 60)}분 간격 안에 끝내기 어려워요. 횟수를 줄여 보세요.`); });
+    const n = Math.floor((num(g.min) || 0) / (ev / 60)), cyc = MOVE_COUNT * emomRepOf(g);
+    if (n > 0 && n % cyc !== 0) {
+      const want = Math.max(1, Math.round(n / cyc)) * cyc * (ev / 60);
+      h.push(`종이 ${n}번 울려서 동작마다 하는 횟수가 달라요.${want <= FIELDS.min.max ? ` 전체 시간을 ${want}분으로 하면 똑같이 맞아요.` : ' 연달아 하는 횟수나 간격을 줄이면 맞출 수 있어요.'}`);
+    }
   }
   const t = timeline(g, runSec);
   if (t.cap && t.raw > t.cap) h.push(`예상 시간이 시간 제한(${t.cap / 60}분)보다 길어요. 다 못 끝낼 수 있어요.`);
@@ -314,6 +325,7 @@ export function programHints(g, runSec) {
 /** 형식을 바꿀 때 비어 있는 칸에 기본값 채우기 */
 export function withFormatDefaults(g, format) {
   const next = { ...g, format };
+  if (repsOnly(format)) next.moves = g.moves.map((m) => (m.mode === '회' ? m : { ...m, mode: '회' }));
   for (const k of FORMATS[format].fields) if (next[k] === '' || next[k] == null) next[k] = fieldDefault(format, k);
   if (RUN_WHERE_ALIAS[next.runWhere]) next.runWhere = RUN_WHERE_ALIAS[next.runWhere];
   if (format !== 'race' && !FORMATS[format].runWhere.includes(next.runWhere)) next.runWhere = '';
@@ -327,7 +339,7 @@ export function timelineSummary(g) {
     circuit: `${P('rounds')}바퀴 · 동작 사이 ${P('restMove')}초 · 라운드 사이 ${P('restRound')}초`,
     fortime: `${P('rounds')}라운드 · 제한 ${P('cap')}분`,
     amrap: `${P('min')}분 동안 반복`,
-    emom: `${P('min')}분 · ${Number(P('every')) > 1 ? `${P('every')}분마다` : '매 분'} 한 동작`,
+    emom: `${P('min')}분 · ${Number(P('every')) > 1 ? `${P('every')}분마다` : '매 분'} 한 동작${emomRepOf(g) > 1 ? ` · 같은 동작 ${emomRepOf(g)}번 연달아` : ''}`,
     tabata: `${P('work')}초 운동 / ${P('rest')}초 휴식 × ${P('rounds')}`,
     race: `${P('runM')}m 달리기 × ${MOVE_COUNT}`,
   };

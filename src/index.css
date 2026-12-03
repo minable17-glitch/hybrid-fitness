@@ -487,3 +487,4 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .fmt-round { background: #fff; border-radius: 10px; padding: 8px 10px; border: 1px solid var(--border-color); border-left: 4px solid var(--accent); margin: 6px 0; }
 .fhint { display: block; font-size: 12.5px; color: var(--body-muted); margin: -2px 0 4px; line-height: 1.4; }
 .fmt-img { display: block; width: 100%; max-width: 720px; height: auto; aspect-ratio: 1672 / 941; border-radius: 12px; border: 1px solid var(--border-color); background: #fff; margin: 8px auto; }
+.cf3 tr.grp td { border-top: 2px solid var(--primary); }

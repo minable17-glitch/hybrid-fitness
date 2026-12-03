@@ -3,7 +3,7 @@ import { MOVE_COUNT, MOVE_AREAS, REP_SEC, WARN_MIN, TEXTBOOK_LINKS, TEXTBOOK_SCE
 import { designErrors, moveLabel, weakShare, fmtSec, fmtTime, joinMuscles, muscleCount, MUSCLE_MAX } from '../lib/design';
 import { WEAK_KINDS, REASON_PARTS, REASON_SOURCES, targetAreas } from '../lib/weak';
 import { ResultSummary } from './StudentSteps';
-import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, TOGETHER_NOTE, ROUND_NOTE, FORMAT_IMG, formatImg, CF3, CF3_NOTE, STEP3, emomTable } from '../lib/program';
+import { FORMATS, FORMAT_KEYS, formatOf, timeline, timelineSummary, programHints, withFormatDefaults, fieldInfo, applyOrder, orderedMoves, moveWarnings, runIsOn, RUN_PRESETS, RUN_WHERE_INFO, RUN_WHERE_ALIAS, TOGETHER_NOTE, ROUND_NOTE, FORMAT_IMG, formatImg, CF3, CF3_NOTE, STEP3, emomTable, repsOnly, EMOM_REP, emomRepOf } from '../lib/program';
 import { NumStep, OrderList, TimeRibbon } from './ProgramParts';
 import { TextbookPanel } from './Textbook';
 import ProgramTimer from './ProgramTimer';
@@ -12,7 +12,7 @@ import { mirrorPush } from '../lib/api';
 import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS } from '../lib/mirror';
 import { Modal } from './ui';
 
-const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'work', 'rest', 'runM'];
+const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'emomRep', 'work', 'rest', 'runM'];
 
 // 이탈 기록(useGuard)은 앱 전체에서 하도록 lib/guard.js 로 옮김 (2026-12-03). 여기는 붙여넣기 차단·의심 입력 기록만.
 
@@ -136,6 +136,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     const last = keys.pop();
     const next = structuredClone(g);
     const target = keys.reduce((o, k) => o[k], next);
+    if (repsOnly(formatOf(next))) next.moves.forEach((m) => { m.mode = '회'; });   // 횟수로만 정하는 방식
     target[last] = NUM_FIELDS.includes(last) ? (value === '' ? '' : Number(value)) : value;
     if (label && typeof value === 'string' && !preview) {
       const delta = value.length - String(prev ?? '').length;
@@ -197,7 +198,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
   }
   function applyAll() {
     const next = structuredClone(g);
-    next.moves.forEach((m) => { m.mode = allMode; m.val = Number(allVal); });
+    next.moves.forEach((m) => { m.mode = repsOnly(f) ? '회' : allMode; m.val = Number(allVal); });
     onChange(next);
   }
 
@@ -409,7 +410,9 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
         <div className="pstep"><span className="pstep-n">3</span><b>{STEP3[f].title}</b></div>
         {F.amounts && (<>
           {STEP3[f].amt && <p className="step3-note" id="step3Note">{STEP3[f].amt}</p>}
-          <p className="muted" style={{ margin: '0 0 6px' }}>동작마다 <b>횟수(회)</b>로 할지 <b>시간(초)</b>으로 할지 고르고, 숫자를 정해요. 동작마다 달라도 돼요. (예: 스쿼트 15회, 플랭크 30초)</p>
+          {repsOnly(f)
+            ? <p className="muted" style={{ margin: '0 0 6px' }} id="repsOnlyNote">이 방식은 <b>횟수(몇 개)</b>로만 정해요. 동작마다 달라도 돼요. (예: 스쿼트 15회, 푸시업 8회)</p>
+            : <p className="muted" style={{ margin: '0 0 6px' }}>동작마다 <b>횟수(회)</b>로 할지 <b>시간(초)</b>으로 할지 고르고, 숫자를 정해요. 동작마다 달라도 돼요. (예: 스쿼트 15회, 플랭크 30초)</p>}
           <div className="amtlist" id="amtList">
             {orderedMoves(g).map((m, pos) => {
               const i = m.i; const stepBy = m.mode === '초' ? 5 : 1; const v = Number(m.val) || 0;
@@ -418,9 +421,11 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
                 <div className="amtrow" key={i} data-amt={i}>
                   <span className="onum">{pos + 1}</span>
                   <span className="oname">{m.name || <span className="muted">동작 {i + 1} (이름 없음)</span>}</span>
-                  <select value={m.mode} disabled={!editable} data-d={`moves.${i}.mode`} aria-label={`${moveLabel(i)} 단위`} onChange={(ev) => set(`moves.${i}.mode`, ev.target.value)}>
-                    <option value="회">횟수(회)</option><option value="초">시간(초)</option>
-                  </select>
+                  {!repsOnly(f) && (
+                    <select value={m.mode} disabled={!editable} data-d={`moves.${i}.mode`} aria-label={`${moveLabel(i)} 단위`} onChange={(ev) => set(`moves.${i}.mode`, ev.target.value)}>
+                      <option value="회">횟수(회)</option><option value="초">시간(초)</option>
+                    </select>
+                  )}
                   <button type="button" className="nbtn" disabled={!editable || v <= 1} onClick={() => bump(-stepBy)} aria-label="줄이기">−</button>
                   {numIn(`moves.${i}.val`, m.val, `${moveLabel(i)} 횟수/시간`)}
                   <button type="button" className="nbtn" disabled={!editable} onClick={() => bump(stepBy)} aria-label="늘리기">+</button>
@@ -431,9 +436,11 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
           </div>
           <div className="allset">
             <span>모두 똑같이 하려면</span>
-            <select value={allMode} disabled={!editable} onChange={(e) => setAllMode(e.target.value)} aria-label="한 번에 정하기 단위">
-              <option value="회">횟수(회)</option><option value="초">시간(초)</option>
-            </select>
+            {!repsOnly(f) && (
+              <select value={allMode} disabled={!editable} onChange={(e) => setAllMode(e.target.value)} aria-label="한 번에 정하기 단위">
+                <option value="회">횟수(회)</option><option value="초">시간(초)</option>
+              </select>
+            )}
             <input type="number" inputMode="numeric" min="1" value={allVal} disabled={!editable} onChange={(e) => setAllVal(e.target.value)} aria-label="한 번에 정하기 값" />
             <button type="button" className="btn btn-outline btn-sm" disabled={!editable || !(Number(allVal) > 0)} onClick={applyAll} id="allApply">모든 동작에 적용</button>
           </div>
@@ -442,16 +449,17 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
           {F.fields.map((k) => (
             <NumStep key={k} path={k} value={g[k]} info={fieldInfo(f, k)} disabled={!editable} onSet={(v) => set(k, v)} />
           ))}
+          {f === 'emom' && <NumStep path="emomRep" value={emomRepOf(g)} info={EMOM_REP} disabled={!editable} onSet={(v) => set('emomRep', v)} />}
         </div>
         {f === 'emom' && (() => {
           const et = emomTable(g); const show = et.rows.slice(0, 10);
           return et.n > 0 && (
             <div className="emom-box" id="emomTable">
-              <b>🔔 내 EMOM 시간표</b> <span className="muted">종이 {et.n}번 울려요{et.even ? ` · 동작마다 ${et.per}번씩` : ''}</span>
+              <b>🔔 내 EMOM 시간표</b> <span className="muted">종이 {et.n}번 울려요{et.even ? ` · 동작마다 ${et.per}번씩` : ''}{et.rep > 1 ? ` · 같은 동작 ${et.rep}번 연달아` : ''}</span>
               <div className="cf3-wrap"><table className="cf3">
                 <thead><tr><th>시간</th><th>할 일</th><th>걸리는 시간(예상)</th><th>쉬는 시간</th></tr></thead>
                 <tbody>{show.map((r) => (
-                  <tr key={r.at} className={r.rest != null && r.rest <= 0 ? 'bad' : ''}>
+                  <tr key={r.at} className={`${r.rest != null && r.rest <= 0 ? 'bad' : ''} ${et.rep > 1 && r.first ? 'grp' : ''}`}>
                     <td>{r.at}</td><td>{r.name} {r.amt || <span className="muted">횟수 미정</span>}</td>
                     <td>{r.est > 0 ? `약 ${r.est}초` : '-'}</td>
                     <td>{r.rest == null ? '-' : r.rest > 0 ? `약 ${r.rest}초` : '⚠️ 쉬는 시간 없음'}</td>

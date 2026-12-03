@@ -18,7 +18,7 @@ export function emptyDesign() {
     moves: Array.from({ length: MOVE_COUNT }, () => ({ name: '', area: '', kind: '', situation: '', evidence: '', link: '', muscles: ['', ''], muscle: '', posture: '', safety: '', daily: '', order: '', mode: '회', val: '' })),
     format: 'circuit',
     restMove: '', restRound: '', rounds: '', runOn: false, runMode: 'm', runDist: '', runMin: '', runWhere: '',
-    cap: '', min: '', every: '', work: '', rest: '', runM: '',
+    cap: '', min: '', every: '', emomRep: '', work: '', rest: '', runM: '',
     place: '', spots: [],   // 장소 배치: place = 'gym'|'field'|'hall', spots[i] = { x, y } (0~100 %) — 동작 i 의 스테이션 위치
   };
 }
@@ -39,7 +39,7 @@ export function normalizeDesign(data) {
     m.muscles = list;
     m.muscle = joinMuscles(list);
   });
-  for (const k of ['format', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'runWhere', 'cap', 'min', 'every', 'work', 'rest', 'runM']) if (data[k] != null) base[k] = data[k];
+  for (const k of ['format', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'runWhere', 'cap', 'min', 'every', 'emomRep', 'work', 'rest', 'runM']) if (data[k] != null) base[k] = data[k];
   // 러닝은 선택 (2026-12-03). 예전 설계도는 거리가 있으면 '러닝 포함'으로 봄
   base.runOn = typeof data.runOn === 'boolean' ? data.runOn : Number(data.runDist) > 0;
   base.runMode = data.runMode === '분' ? '분' : 'm';
