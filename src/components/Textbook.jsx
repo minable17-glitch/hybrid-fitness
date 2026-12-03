@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AREAS, TEXTBOOK_LINKS, TEXTBOOK_SCENES, areaName } from '../lib/content';
 
 /** 교과서 바로가기 — 두 줄: [처음 · 훈련 방식 · 부위 탭] / [고른 부위의 장면들]. 목표 부위가 먼저 */
@@ -53,18 +53,24 @@ export function TextbookPanel({ weakAreas, onClose, startArea, startSrc }) {
   const [size, setSize] = useState(readSize);
   useEffect(() => { try { localStorage.setItem(sizeKey, String(size)); } catch { /* 무시 */ } }, [size]);
   const open = (u) => { setSrc(u); if (!full) setLinks(false); };
-  // 머리글 높이는 화면 폭마다 달라서 직접 재어 그 바로 아래에 붙임
+  // 교과서 창은 같은 화면(app-shell)의 머리글이 위에 붙어 있으면 그 바로 아래, 아니면(선생님 '학생 화면 미리보기' 등) 맨 위(0)에 붙인다.
+  // 머리글 높이는 화면 폭마다 달라서 직접 잰다.
+  const dockRef = useRef(null);
   const [top, setTop] = useState(null);
   useLayoutEffect(() => {
-    const head = document.querySelector('.app-header');
-    if (!head) return undefined;
-    const fit = () => setTop(Math.round(head.getBoundingClientRect().height));
+    if (full) return undefined;
+    const el = dockRef.current;
+    const head = el?.closest('.app-shell')?.querySelector('.app-header');
+    const fit = () => {
+      const pos = head ? getComputedStyle(head).position : '';
+      setTop(head && (pos === 'sticky' || pos === 'fixed') ? Math.round(head.getBoundingClientRect().height) : 0);
+    };
     fit();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    const ro = head && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
     ro?.observe(head);
     window.addEventListener('resize', fit);
     return () => { ro?.disconnect(); window.removeEventListener('resize', fit); };
-  }, []);
+  }, [full]);
   if (full) {
     return (
       <div className="tb-panel" role="dialog" aria-modal="true" aria-label="움직임 교과서">
@@ -81,7 +87,7 @@ export function TextbookPanel({ weakAreas, onClose, startArea, startSrc }) {
     );
   }
   return (
-    <div className="tb-dock" style={{ height: `${size}vh`, top: top ?? undefined }} role="region" aria-label="움직임 교과서 (위에 고정)" id="tbDock">
+    <div className="tb-dock" ref={dockRef} style={{ height: `${size}vh`, top: top ?? undefined }} role="region" aria-label="움직임 교과서 (위에 고정)" id="tbDock">
       <div className="tb-dock-bar">
         <b>📖 교과서</b>
         <button type="button" className={`tb-chip ${links ? 'on' : ''}`} onClick={() => setLinks((x) => !x)} id="tblinks">장면 고르기 {links ? '▴' : '▾'}</button>
