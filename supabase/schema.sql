@@ -213,7 +213,7 @@ begin
     lb := '동작 ' || (i + 1);
     if coalesce(trim(m ->> 'name'), '') = '' then e := e || (lb || ' 동작명'); end if;
     -- 2026-12-03: 목표 부위·종류(보완/향상)·근거 3칸을 동작마다 적음 (맨 위 목표 부위 카드는 없앰)
-    if coalesce(m ->> 'area', '') not in ('push', 'pull', 'core', 'legEnd', 'legPow') then e := e || (lb || ' 목표 부위'); end if;
+    if coalesce(m ->> 'area', '') not in ('push', 'pull', 'core', 'legEnd', 'legPow', 'cardio') then e := e || (lb || ' 목표 부위'); end if;
     if coalesce(m ->> 'kind', '') not in ('보완', '향상') then e := e || (lb || ' 보완/향상'); end if;
     if coalesce(trim(m ->> 'situation'), '') = '' then e := e || (lb || ' 근거 ① 상황'); end if;
     if coalesce(trim(m ->> 'evidence'), '') = '' then e := e || (lb || ' 근거 ② 증거'); end if;
@@ -649,17 +649,13 @@ create or replace function submit_design(p_data jsonb, p_est numeric, p_rev bigi
 language plpgsql security definer set search_path = public as $$
 declare
   me roster%rowtype := me_student();
-  errs text[];
   cur designs%rowtype;
 begin
   if not (select design_open from app_settings where id = 1) then
     return jsonb_build_object('ok', false, 'code', 'CLOSED', 'settings', settings_public());
   end if;
   if length(p_data::text) > 30000 then raise exception '설계도 내용이 너무 길어요'; end if;
-  errs := design_errors(p_data);
-  if cardinality(errs) > 0 then
-    return jsonb_build_object('ok', false, 'code', 'INCOMPLETE', 'errors', to_jsonb(errs), 'settings', settings_public());
-  end if;
+  -- 2026-12-03: 빈칸이 있어도 제출할 수 있음 (빈칸은 채점에서 반영). design_errors 는 화면 안내용으로만 남김
   insert into designs (student_no) values (me.student_no) on conflict do nothing;
   select * into cur from designs where student_no = me.student_no for update;
   if cur.status <> '제출' then
@@ -711,7 +707,7 @@ begin
         'studentNo', r.student_no, 'className', r.class_name, 'number', r.number, 'name', r.name,
         'runText', r.run_text, 'runSec', r.run_sec, 'sex', r.sex, 'hasPin', r.pin_hash is not null,
         'diag', coalesce(d.done, false), 'measure', coalesce(m.done, false), 'weak', coalesce((select count(*) = 5 from jsonb_array_elements(case when jsonb_typeof(g.data -> 'moves') = 'array' then g.data -> 'moves' else '[]'::jsonb end) mv
-                          where mv ->> 'area' in ('push', 'pull', 'core', 'legEnd', 'legPow') and mv ->> 'kind' in ('보완', '향상')), false),
+                          where mv ->> 'area' in ('push', 'pull', 'core', 'legEnd', 'legPow', 'cardio') and mv ->> 'kind' in ('보완', '향상')), false),
         'designStatus', g.status, 'submittedAt', g.submitted_at, 'estMin', g.est_min,
         'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0), 'maxDelta', coalesce(l.max_delta, 0),
         'score', case when sc.student_no is null then null else to_jsonb(sc) - 'student_no' end

@@ -179,7 +179,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     const few = g.moves.map((m, i) => (muscleCount(m) === 1 ? `동작 ${i + 1} 사용 근육: 2개 이상 적어주세요` : null)).filter(Boolean);
     if (few.length || warns.length) {
       setDialog({ title: '저장했어요. 확인할 점이 있어요', body: <>
-        {few.length > 0 && <div className="msg msg-warn"><b>근육은 2개 이상 적어야 제출할 수 있어요.</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{few.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+        {few.length > 0 && <div className="msg msg-warn"><b>근육은 2개 이상 적어야 해요. (1개만 적으면 점수가 깎여요)</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{few.map((x) => <li key={x}>{x}</li>)}</ul></div>}
         {warns.length > 0 && <div className="msg msg-warn"><b>안전 칸이 비어 있으면 이 동작은 △ 처리됩니다.</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{warns.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       </> });
     }
@@ -203,21 +203,23 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
   }
 
   function askSubmit() {
+    // 2026-12-03: 빈칸이 있어도 제출할 수 있음 (빈칸은 알려 주기만 — 채점에서 그만큼 점수가 없음)
     const errs = designErrors(g);
-    if (errs.length) {
-      setDialog({ title: '아직 비어 있는 칸이 있어요', body: <ul>{errs.map((x) => <li key={x}>{x}</li>)}</ul> });
-      return;
-    }
     setDialog({
       title: '최종 제출할까요?',
       body: <>
         <p>제출하면 선생님이 풀어 주기 전까지 <b>고칠 수 없어요.</b></p>
+        {errs.length > 0 && (
+          <div className="msg msg-warn" id="submitBlanks"><b>아직 비어 있는 칸이 {errs.length}개 있어요.</b> 이대로 제출할 수 있지만, 빈칸은 점수를 받지 못해요.
+            <details style={{ marginTop: 4 }}><summary>빈칸 보기</summary><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{errs.map((x) => <li key={x}>{x}</li>)}</ul></details>
+          </div>
+        )}
         {over && <div className="msg msg-warn">예상 시간이 {WARN_MIN}분을 넘어요. 그래도 제출할까요?</div>}
         {warns.length > 0 && <div className="msg msg-warn"><b>안전 칸이 비어 있으면 이 동작은 △ 처리됩니다.</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{warns.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       </>,
       buttons: [
         { label: '더 고칠래요', cls: 'btn-outline', onClick: () => setDialog(null) },
-        { label: '제출하기', onClick: doSubmit },
+        { label: errs.length ? '빈칸이 있어도 제출하기' : '제출하기', onClick: doSubmit },
       ],
     });
   }

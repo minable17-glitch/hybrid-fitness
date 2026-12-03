@@ -91,6 +91,7 @@ export const MOVE_AREAS = [
   { key: 'core', name: '코어' },
   { key: 'legEnd', name: '하체 지구력' },
   { key: 'legPow', name: '하체 순발력' },
+  { key: 'cardio', name: '심폐지구력' },   // 2026-12-03 추가 (버피·마운틴 클라이머·줄넘기 같은 동작)
 ];
 export const moveAreaName = (key) => MOVE_AREAS.find((a) => a.key === key)?.name || '';
 export const RUN_WHERE = ['시작 전', '라운드마다', '마지막'];

@@ -244,3 +244,7 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 원인: 로그인 화면에 들어올 때마다 익명 로그인을 새로 받아서, 같은 와이파이(IP)에서 Supabase 익명 로그인 제한(기본 시간당 30번)을 넘김.
 - 고침: 기기에 세션이 있으면 그대로 쓰고 `student_logout`·`teacher_logout` 으로 연결만 끊음. 로그아웃해도 익명 세션은 유지. → 기기마다 처음 한 번만 익명 로그인.
 - 그래도 한 반이 처음 한꺼번에 들어오면 30번을 넘으므로 대시보드 Authentication → Rate Limits 에서 익명 로그인 한도를 올려 둘 것.
+
+### 5-19. 빈칸이 있어도 제출 가능, 목표 부위에 심폐지구력 (2026-12-03)
+- `submit_design` 이 `design_errors` 로 막지 않음. 화면은 제출 확인 창에 빈칸 개수·목록만 보여 줌(`#submitBlanks`).
+- `MOVE_AREAS` 에 `cardio`(심폐지구력) 추가 → `design_errors`·`admin_overview` 의 부위 목록도 같이. SQL: 제출자유_심폐추가.
