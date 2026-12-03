@@ -30,7 +30,7 @@ xlsx — 명렬표 파일 읽기, 일람표 내보내기 (교사 화면에서만
 ```
 App.jsx  RoleGate(학생/선생님) → StudentLoginGate → StudentApp   /  AdminTab
 StudentApp   상단 단계 버튼 5개 (앞 단계 완료 시 열림)
-  1 자가진단      DiagStep      6부위 × 3문항, 쉽다/가끔 힘듦/자주 힘듦
+  1 자가진단      DiagStep      6부위 × 5문항(30문항), 쉽다/가끔 힘듦/자주 힘듦
   2 측정 기록     MeasureStep   읽기 전용. 교사가 불러온 팝스 기록(셔틀런·푸시업·당기기·악력·플랭크·멀리뛰기·유연성) + 1km. 빈 값은 '기록 없음'
   3 진단 결과     ResultStep    부위별 [자가진단 막대 | 측정 기록의 같은 성별 1학년 평균 대비 위치] + 약점 1~2개·이유(10자 이상)
   4 동작 라이브러리 LibraryStep  3D 움직임 교과서(squat-coach 저장소 textbook/) 새 창 링크만. 열면 '봤음' 기록 → 설계도 열림
@@ -72,7 +72,7 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 | `teachers`, `teacher_sessions` | 교사 계정, 익명 세션 ↔ 교사 연결 |
 | `app_settings` (1행) | 진단 열기/설계 열기, 의심 입력 기준(기본 20자), 평균 기준값 jsonb, 교사 가입 코드 |
 | `roster` | 명렬표(학번 PK, 반, 번호, 이름, 성별, 1km 원문·초), `auth_user_id` |
-| `diagnoses` | 18문항 응답 int[], done |
+| `diagnoses` | 30문항 응답 int[], done |
 | `measures` | 팝스 기록 jsonb {shuttle, pushup, pull, grip, plank, jump, sitreach} — 교사 불러오기로만 채움 (학생 저장 RPC 없음) |
 | `weaknesses` | 약점 부위 text[], 이유, done, library_viewed |
 | `designs` | 설계도 jsonb `{moves:[{name, area, muscle, posture, safety, daily, order, mode, val}×5], restMove, restRound, rounds, runDist, runWhere}`, 예상 분, 상태, 제출 시각 |
@@ -205,7 +205,7 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 1. 교사 화면 범위: 채점·수행 기록까지 앱에 넣음.
    - 약점 부위에 '심폐'를 고르면 동작 부위에는 심폐가 없으므로, 설계도에 "러닝 구간으로 보완" 안내만 띄운다(비중 계산에는 안 들어감).
 2. 명렬표 열: 반·번호·학번·이름·1km 기록. 반 수·인원 제한 없음.
-3. 자가진단 문항: 부위별 3문항 초안 → `src/lib/content.js`의 `AREAS`. **문항 수를 바꾸면** `schema.sql`의 `save_diag`(18 고정)도 함께 고칠 것.
+3. 자가진단 문항: 부위별 5문항(처음 3 + more 2, 응답 자리 번호는 고정) → `src/lib/content.js`의 `AREAS`. **문항 수를 바꾸면** `schema.sql`의 `save_diag`(30 고정)도 함께 고칠 것.
 4. 동작 라이브러리: 교사가 만든 3D 움직임 교과서(https://minable17-glitch.github.io/squat-coach/textbook/) 링크만 건다 (교사 결정, 2026-11-25). 주소는 `src/lib/content.js`의 `TEXTBOOK_URL`. 예전의 동작 카드·`moves` 표는 지웠고, schema.sql 재실행 시 `drop table if exists moves`로 정리된다.
 
 ### 5-11. 동작별 횟수·시간은 프로그램 구성 3단계에서 (2026-12-03)

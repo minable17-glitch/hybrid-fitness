@@ -1,6 +1,6 @@
 import { MEASURES, AREAS } from '../lib/content';
 import { topPercent, rankLabel } from '../lib/stats';
-import { diagSums } from '../lib/design';
+import { diagSums, diagLevel } from '../lib/design';
 
 /** 방사형 그래프. axes: [{label, value: 0~100 | null, sub?}] — 바깥(100)일수록 좋음, 점선 원 = 50 */
 export function Radar({ title, note, axes, color = 'var(--primary)' }) {
@@ -53,8 +53,8 @@ export function measureAxes(vals, runSec, dist) {
 export function diagAxes(answers) {
   return diagSums(answers).map((s) => ({
     label: (AREAS.find((a) => a.key === s.key)?.name || s.name).replace('상체 당기는 힘·악력', '당기기·악력').replace('상체 미는 힘', '미는 힘'),
-    value: s.sum == null ? null : Math.round(((9 - s.sum) / 6) * 100),
-    sub: s.sum == null ? '' : s.sum <= 4 ? '쉬움' : s.sum <= 6 ? '가끔 힘듦' : '자주 힘듦',
+    value: s.avg == null ? null : Math.round(((3 - s.avg) / 2) * 100),
+    sub: { easy: '쉬움', mid: '가끔 힘듦', hard: '자주 힘듦' }[diagLevel(s.avg)] || '',
   }));
 }
 

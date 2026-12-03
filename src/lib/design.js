@@ -1,5 +1,5 @@
 // 설계도·채점 규칙 (순수 함수). 서버(schema.sql)의 design_errors / design_convert / perf_convert 와 같은 규칙.
-import { MOVE_COUNT, MOVE_AREAS, QUESTION_COUNT, AREAS } from './content';
+import { MOVE_COUNT, MOVE_AREAS, QUESTION_COUNT, AREAS, AREA_QUESTIONS } from './content';
 import { FORMATS, RUN_WHERE_ALIAS, PLACES, programErrors, programEstimate } from './program';
 
 export const MUSCLE_MAX = 4;
@@ -90,14 +90,16 @@ export const diagDone = (answers) => answers.length === QUESTION_COUNT && answer
 /** (예전) 목표 부위 단계 완료 판정 — 이제 목표·근거는 설계도의 동작마다 적어서, 진단 결과 단계는 보기만 함 */
 export const weakDone = () => true;
 
-/** 부위별 자가진단 합계 (3~9, 미응답이 있으면 null) */
+/** 부위별 자가진단 합계 (문항 수 n ~ 3n, 미응답이 있으면 null). avg 는 문항 평균(1~3) */
 export function diagSums(answers) {
-  let i = 0;
-  return AREAS.map((a) => {
-    const part = a.questions.map(() => answers[i++] || 0);
-    return { key: a.key, name: a.name, sum: part.every((v) => v >= 1) ? part.reduce((x, y) => x + y, 0) : null };
+  return AREAS.map((a, ai) => {
+    const part = AREA_QUESTIONS[ai].map(({ i }) => answers[i] || 0), n = part.length;
+    const sum = part.every((v) => v >= 1) ? part.reduce((x, y) => x + y, 0) : null;
+    return { key: a.key, name: a.name, sum, n, max: n * 3, avg: sum == null ? null : sum / n };
   });
 }
+/** 평균으로 본 단계: 1.4 이하 쉬움 / 2.0 이하 가끔 힘듦 / 그 위 자주 힘듦 (3문항일 때 합계 4·6 기준과 같음) */
+export const diagLevel = (avg) => (avg == null ? null : avg <= 1.4 ? 'easy' : avg <= 2 ? 'mid' : 'hard');
 
 /** "4:35", "4분 35초", "275" → 초. 스프레드시트가 시각(4:35:00)으로 바꾼 것도 4분 35초로 읽음 */
 export function parseRun(v) {

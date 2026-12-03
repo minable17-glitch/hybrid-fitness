@@ -64,7 +64,7 @@ create index if not exists idx_roster_auth on roster(auth_user_id);
 -- rev: 학생 기기에서 마지막으로 고친 시각(ms). 늦게 도착한 옛 저장이 최신본을 덮지 못하게 비교한다.
 create table if not exists diagnoses (
   student_no text primary key references roster(student_no) on delete cascade on update cascade,
-  answers int[] not null default '{}',  -- 18문항, 1=쉽다 2=가끔 힘듦 3=자주 힘듦, 0=미응답
+  answers int[] not null default '{}',  -- 30문항(처음 18 + 2026-12-03 추가 12), 1=쉽다 2=가끔 힘듦 3=자주 힘듦, 0=미응답
   done boolean not null default false,
   rev bigint not null default 0,
   updated_at timestamptz not null default now()
@@ -566,7 +566,7 @@ begin
   if not (select diag_open from app_settings where id = 1) then
     return jsonb_build_object('ok', false, 'code', 'CLOSED', 'settings', settings_public());
   end if;
-  if coalesce(cardinality(p_answers), 0) <> 18 then raise exception '자가진단 응답 개수가 맞지 않아요'; end if;
+  if coalesce(cardinality(p_answers), 0) <> 30 then raise exception '자가진단 응답 개수가 맞지 않아요'; end if;
   select array_agg(case when x between 1 and 3 then x else 0 end order by i) into v
   from unnest(p_answers) with ordinality as t(x, i);
   insert into diagnoses (student_no, answers, done, rev, updated_at)

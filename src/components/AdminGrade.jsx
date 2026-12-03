@@ -133,7 +133,7 @@ function Detail({ d, onUnlock, onPreview, onResetPin }) {
         <h3>진단 (점수 미반영)</h3>
         <div className="stack">
           <div className="tbl-wrap"><table><thead><tr><th>부위</th><th className="c">자가진단 합계 (3~9, 높을수록 힘듦)</th></tr></thead>
-            <tbody>{diagSums(answers).map((s) => <tr key={s.key}><td>{s.name}</td><td className="c">{s.sum ?? '-'}</td></tr>)}</tbody></table></div>
+            <tbody>{diagSums(answers).map((s) => <tr key={s.key}><td>{s.name}</td><td className="c">{s.sum == null ? '-' : `${s.sum}/${s.max}`}</td></tr>)}</tbody></table></div>
           <div className="tbl-wrap"><table><thead><tr><th>측정</th><th className="c">기록</th><th className="c">비교 평균 (같은 성별)</th></tr></thead>
             <tbody>{MEASURES.map((m) => row(m.name, vals[m.key], m.key, m.unit))}{row('1km 달리기', d.student.runSec, 'run1km', '', true)}</tbody></table></div>
         </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AREAS, ANSWERS, MEASURES, RUN, TEXTBOOK_URL } from '../lib/content';
+import { AREAS, AREA_QUESTIONS, ANSWERS, MEASURES, RUN, TEXTBOOK_URL } from '../lib/content';
 import { topPercent, rankLabel } from '../lib/stats';
-import { diagSums, fmtSec, fmtNum } from '../lib/design';
+import { diagSums, diagLevel, fmtSec, fmtNum } from '../lib/design';
 import { getSchoolAverages, getMyDistributions } from '../lib/api';
 import Distribution from './Distribution';
 import { RadarPair } from './Radar';
@@ -15,7 +15,6 @@ function Closed({ what }) {
 /* ── 2. 일상 자가진단 ── */
 export function DiagStep({ answers, editable, onChange, next, preview }) {
   const n = answers.filter((v) => v >= 1).length;
-  const offsets = AREAS.map((_, ai) => AREAS.slice(0, ai).reduce((t, a) => t + a.questions.length, 0));
   return (
     <>
       {!editable && !preview && <Closed what="진단 입력" />}
@@ -27,8 +26,7 @@ export function DiagStep({ answers, editable, onChange, next, preview }) {
       {AREAS.map((area, ai) => (
         <div className="card" key={area.key}>
           <h3>{area.name}</h3>
-          {area.questions.map((q, qj) => {
-            const i = offsets[ai] + qj;
+          {AREA_QUESTIONS[ai].map(({ i, q }) => {
             return (
               <div className="q" key={i}>
                 <p>{q}</p>
@@ -80,11 +78,12 @@ export function MeasureStep({ vals, run, sex, next }) {
 /* ── 4. 진단 결과 + 목표 부위 선택 ── */
 let avgCache = null;
 
-function level(sum) {
-  if (sum == null) return { t: '응답 없음', c: '#c5cfcb', w: 0 };
-  if (sum <= 4) return { t: '대체로 쉬움', c: '#2f9e78', w: (sum / 9) * 100 };
-  if (sum <= 6) return { t: '가끔 힘듦', c: '#e0a00b', w: (sum / 9) * 100 };
-  return { t: '자주 힘듦', c: '#e0613a', w: (sum / 9) * 100 };
+function level(s) {
+  if (s.sum == null) return { t: '응답 없음', c: '#c5cfcb', w: 0 };
+  const w = (s.sum / s.max) * 100, lv = diagLevel(s.avg);
+  if (lv === 'easy') return { t: '대체로 쉬움', c: '#2f9e78', w };
+  if (lv === 'mid') return { t: '가끔 힘듦', c: '#e0a00b', w };
+  return { t: '자주 힘듦', c: '#e0613a', w };
 }
 
 let distCache = null;
@@ -128,7 +127,7 @@ export function ResultSummary({ answers, vals, run, sex, preload }) {
         </table></div>
         <div className="tbl-wrap"><table>
           <thead><tr><th>일상 자가진단</th><th className="c">느낌</th></tr></thead>
-          <tbody>{sums.map((s) => { const lv = level(s.sum); return <tr key={s.key}><td>{s.name}</td><td className="c"><b style={{ color: lv.c }}>{lv.t}</b></td></tr>; })}</tbody>
+          <tbody>{sums.map((s) => { const lv = level(s); return <tr key={s.key}><td>{s.name}</td><td className="c"><b style={{ color: lv.c }}>{lv.t}</b></td></tr>; })}</tbody>
         </table></div>
       </div>
     </details>
@@ -164,7 +163,7 @@ export function ResultStep({ answers, vals, run, sex, next, preload }) {
         {!dist && !err && <p className="muted">기록 분포를 불러오는 중…</p>}
         {dist && <RadarPair vals={vals} runSec={run?.sec} dist={dist} answers={answers} />}
         {sums.map((s) => {
-          const lv = level(s.sum);
+          const lv = level(s);
           const ms = measureFor(s.key);
           if (s.key === RUN.area) ms.push(<Distribution key="run" measureKey="run1km" name="1km 달리기" mine={run?.sec} dist={dist?.run1km} avgInfo={avg?.run1km} lowerBetter isTime sex={sex} />);
           return (
