@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { essayState, essayReady, essaySave, essaySubmit, essayBeacon } from '../lib/api';
 import { appendLog, setQueueStudent, flushAll } from '../lib/offlineQueue';
 import { useGuard, useNoPaste, useFocusTrap, awayKey } from '../lib/guard';
 import { clsLabel } from '../lib/design';
 import { Modal, useToast, useHeaderHeight } from './ui';
-import { normQuestions, normAnswers, blankParts, partLabel } from '../lib/essay';
+import { normQuestions, normAnswers, blankParts, partLabel, growLined, LINED_HINT } from '../lib/essay';
 import { QuestionBody } from './EssayParts';
 
 const draftKey = (no) => `hybrid_essay_${no}`;
@@ -104,6 +104,7 @@ export default function EssayApp({ student, onLogout, onHome }) {
     } catch { /* 무시 */ }
   }, [running, no]);
 
+  useLayoutEffect(() => { growLined(); });   // 줄 쳐진 답안 칸 높이를 쓴 만큼
   useGuard({ active: running, studentNo: no, noteRef: NOTE });
   useNoPaste(running);
   useFocusTrap(running, (what) => setFocusMsg(what));
@@ -265,6 +266,7 @@ export default function EssayApp({ student, onLogout, onHome }) {
               return (
                 <div className={`essay-part ${p.lined ? 'sheet' : ''}`} key={p.key} data-part={id}>
                   {p.label && <label className="essay-part-label" htmlFor={`es-${id}`}>{p.label}</label>}
+                  {p.lined && !ro && <div className="lined-hint">{LINED_HINT}</div>}
                   <div className="field">{p.type === 'short' ? <input type="text" maxLength={40} {...props} /> : <textarea rows={p.rows || 6} {...props} className={`${props.className} ${p.lined ? 'lined' : ''}`} />}</div>
                   {p.type !== 'short' && <div className={`essay-count ${over ? 'over' : ''}`} data-count={id}>글자 수 <b>{len}</b>{p.max > 0 ? ` / ${p.max}자` : '자'}{over ? ' · 글자 수를 넘었어요' : ''}</div>}
                 </div>

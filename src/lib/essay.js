@@ -80,3 +80,12 @@ export function gradeOf(rubric, grade, answers) {
   return { autos, scores, total };
 }
 export const maxTotal = (questions) => questions.reduce((n, q) => n + (Number(q.points) || 0), 0);
+
+/** 줄 쳐진 답안 칸: 쓴 만큼 아래로 늘어남 (칸 안 스크롤 없이 계속 쓰기) */
+export function growLined(root = document) {
+  root.querySelectorAll('textarea.lined').forEach((el) => {
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  });
+}
+export const LINED_HINT = '✏️ 글자 수 제한 없이 이어서 쓸 수 있어요. 줄이 모자라면 답안 칸이 아래로 저절로 늘어나요.';

@@ -553,7 +553,7 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
   border: 0; border-radius: 0; padding: 0 4px; background-color: #fff;
   background-image: linear-gradient(to bottom, transparent calc(var(--ln) - 1px), #9a9a9a calc(var(--ln) - 1px));
   background-size: 100% var(--ln); background-attachment: local;
-  line-height: var(--ln); font-size: 16px; resize: vertical;
+  line-height: var(--ln); font-size: 16px; resize: none; overflow: hidden;
 }
 .essay-q .essay-part textarea.lined:focus { box-shadow: none; outline: 2px solid var(--primary-soft); }
 .essay-q .essay-part textarea.lined:disabled { background-color: #fafafa; }
@@ -567,3 +567,4 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .demo-stage { background: var(--bg); }
 .demo-hot { box-shadow: 0 0 0 4px rgba(255, 140, 50, 0.45); animation: demoPulse 1.6s ease-in-out infinite; }
 @keyframes demoPulse { 50% { box-shadow: 0 0 0 8px rgba(255, 140, 50, 0.15); } }
+.lined-hint { font-size: 13px; color: var(--info); background: var(--info-soft); border-radius: 8px; padding: 6px 10px; margin: 6px 0 4px; }

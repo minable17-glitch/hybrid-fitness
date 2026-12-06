@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import ModeGate from './ModeGate';
 import { QuestionBody } from './EssayParts';
 import { Modal, useToast } from './ui';
-import { normQuestions } from '../lib/essay';
+import { normQuestions, growLined, LINED_HINT } from '../lib/essay';
 
 /**
  * 논술형 평가 — 학생 화면 미리보기 (설명용, 2026-12-06)
@@ -61,6 +61,8 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
     const t = setTimeout(() => setSaved(true), 900);
     return () => clearTimeout(t);
   }, [saved, answer]);
+
+  useLayoutEffect(() => { growLined(); });
 
   function go(k) {
     setErr('');
@@ -159,6 +161,7 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
                 return (
                   <div className={`essay-part ${p.lined ? 'sheet' : ''}`} key={p.key}>
                     {p.label && <label className="essay-part-label" htmlFor={`dm-${k}`}>{p.label}</label>}
+                    {p.lined && !ro && <div className="lined-hint">{LINED_HINT}</div>}
                     <div className="field">
                       <textarea id={i === 0 ? 'dmAns' : `dm-${k}`} rows={p.rows || 8} className={p.lined ? 'lined' : ''} value={v} disabled={ro} placeholder={ro ? '' : '여기에 써요'}
                         autoComplete="off" spellCheck={false} onPaste={blockPaste} onDrop={blockPaste}
