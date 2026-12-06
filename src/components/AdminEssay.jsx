@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport, adminEssayGrade } from '../lib/api';
-import { normQuestions, normAnswers, allBlank, pickText, qChars, markValues, gradeOf, maxTotal } from '../lib/essay';
+import { partLabel, normQuestions, normAnswers, allBlank, pickText, qChars, markValues, gradeOf, maxTotal } from '../lib/essay';
 import { QuestionBody } from './EssayParts';
 import { clsLabel } from '../lib/design';
 import { LIVE_POLL_MS, LIVE_STALE_SEC, MIRROR_FAST_MS } from '../lib/mirror';
@@ -95,7 +95,7 @@ async function exportAnswers(cls, showToast) {
     const XLSX = await import('xlsx');
     const d = await adminEssayExport(cls);
     const qs = normQuestions(d.exam.questions);
-    const cols = qs.flatMap((q, i) => q.parts.map((p) => ({ i, p, name: `${i + 1}번 ${p.label || '답'}` })));
+    const cols = qs.flatMap((q, i) => q.parts.map((p) => ({ i, p, name: partLabel(q, p, i) })));
     const head = ['반', '번호', '이름', '상태', '제출 시각', ...cols.map((c) => c.name), ...qs.map((_, i) => `${i + 1}번 점수`), '합계', '글자 수'];
     const rows = d.rows.map((r) => {
       const a = r.answers ? normAnswers(qs, r.answers) : null;

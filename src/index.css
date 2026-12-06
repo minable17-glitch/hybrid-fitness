@@ -546,3 +546,15 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .essay-qscore { font-size: 17px; color: var(--primary); }
 .essay-base.on { border: 2px solid var(--accent); }
 @media (max-width: 640px) { .essay-check { flex-direction: column; align-items: flex-start; } .essay-pick { flex-direction: column; gap: 2px; } .essay-pick-label { padding-top: 0; } }
+/* 답안지 모양 (2026-12-06: 문항당 한 칸, 줄 쳐진 답안지) */
+.essay-part.sheet .essay-part-label { font-size: 14px; border-bottom: 2px solid #111; padding-bottom: 4px; margin-bottom: 0; }
+.essay-q .essay-part textarea.lined {
+  --ln: 2.4em;
+  border: 0; border-radius: 0; padding: 0 4px; background-color: #fff;
+  background-image: linear-gradient(to bottom, transparent calc(var(--ln) - 1px), #9a9a9a calc(var(--ln) - 1px));
+  background-size: 100% var(--ln); background-attachment: local;
+  line-height: var(--ln); font-size: 16px; resize: vertical;
+}
+.essay-q .essay-part textarea.lined:focus { box-shadow: none; outline: 2px solid var(--primary-soft); }
+.essay-q .essay-part textarea.lined:disabled { background-color: #fafafa; }
+.essay-q .essay-part textarea.lined.bad { outline: 2px solid var(--danger); }

@@ -263,9 +263,9 @@ export default function EssayApp({ student, onLogout, onHome }) {
                 onChange: (e) => change(i, p, e.target.value),
               };
               return (
-                <div className="essay-part" key={p.key} data-part={id}>
+                <div className={`essay-part ${p.lined ? 'sheet' : ''}`} key={p.key} data-part={id}>
                   {p.label && <label className="essay-part-label" htmlFor={`es-${id}`}>{p.label}</label>}
-                  <div className="field">{p.type === 'short' ? <input type="text" maxLength={40} {...props} /> : <textarea rows={p.rows || 6} {...props} />}</div>
+                  <div className="field">{p.type === 'short' ? <input type="text" maxLength={40} {...props} /> : <textarea rows={p.rows || 6} {...props} className={`${props.className} ${p.lined ? 'lined' : ''}`} />}</div>
                   {p.type !== 'short' && <div className={`essay-count ${over ? 'over' : ''}`} data-count={id}>글자 수 <b>{len}</b>{p.max > 0 ? ` / ${p.max}자` : '자'}{over ? ' · 글자 수를 넘었어요' : ''}</div>}
                 </div>
               );

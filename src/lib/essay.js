@@ -24,7 +24,7 @@ export function normAnswers(questions, answers) {
   });
 }
 export const partEmpty = (p, v) => (p.type === 'pick' ? !Array.isArray(v) || v.some((x) => x == null) : !String(v ?? '').trim());
-export const partLabel = (q, p, qi) => `${qi + 1}번${p.label ? ` ${p.label}` : ''}`;
+export const partLabel = (q, p, qi) => (String(p.label || '').startsWith(`${qi + 1}번`) ? p.label : `${qi + 1}번${p.label ? ` ${p.label}` : ''}`);
 /** 아직 안 쓴 칸 이름들 */
 export function blankParts(questions, answers) {
   const out = [];
