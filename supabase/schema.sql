@@ -745,7 +745,9 @@ begin
           coalesce(sum(seconds) filter (where kind = '이탈'), 0) as leave_sec,
           count(*) filter (where kind = '의심 입력') as sus,
           coalesce(max(delta), 0) as max_delta
-        from activity_logs group by student_no
+        from activity_logs
+        where coalesce(note, '') not like '논술%' and coalesce(field, '') not like '논술%'   -- 논술평가 중 기록은 논술평가 탭에서 따로 셈
+        group by student_no
       ) l on l.student_no = r.student_no
     ), '[]'::jsonb),
     'settings', (select jsonb_build_object('diagOpen', diag_open, 'designOpen', design_open, 'suspiciousChars', suspicious_chars,
@@ -1130,3 +1132,318 @@ begin
 end;
 $$;
 grant execute on function admin_set_focus(text, boolean) to anon, authenticated;
+
+
+
+-- ══ 논술형 평가 (2026-12-06) ══
+-- 로그인 뒤 '체력 프로그램 구성 / 논술형 평가' 중 고름. 학생이 '응시 준비'를 누르면 선생님 화면에 준비됨으로 뜨고,
+-- 선생님이 반별로 '시작'을 눌러야 시험지가 보인다. 붙여넣기 차단·이탈 기록·집중 모드·실시간 보기는 설계도와 같은 방식.
+
+-- 시험지 (하나): questions = [{q: 문제, max: 글자 수 제한(0=없음)}], minutes = 제한 시간(0=없음)
+create table if not exists essay_exam (
+  id int primary key default 1 check (id = 1),
+  title text not null default '논술형 평가',
+  intro text not null default '',
+  questions jsonb not null default '[]',
+  minutes int not null default 0,
+  updated_at timestamptz not null default now()
+);
+insert into essay_exam (id) values (1) on conflict do nothing;
+-- 반별 진행: 시작 시각 / 제한 시간이 있으면 끝날 시각 / 선생님이 끝낸 시각
+create table if not exists essay_class (
+  class_name text primary key,
+  started_at timestamptz,
+  ends_at timestamptz,
+  ended_at timestamptz
+);
+-- 학생 답안: answers = ["1번 답", "2번 답", …]. '응시 준비'를 누를 때 줄이 생김
+create table if not exists essays (
+  student_no text primary key references roster(student_no) on delete cascade on update cascade,
+  answers jsonb not null default '[]',
+  cur int,                              -- 지금 쓰고 있는 문제 번호 (0부터)
+  ready_at timestamptz,
+  status text not null default '준비' check (status in ('준비', '작성 중', '제출')),
+  submitted_at timestamptz,
+  rev bigint not null default 0,
+  last_seen_at timestamptz,
+  away_since timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table essay_exam enable row level security;
+alter table essay_class enable row level security;
+alter table essays enable row level security;
+
+-- 반의 지금 단계: wait(시작 전) | run(진행 중) | end(끝남)
+create or replace function essay_phase(p_class text) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case when c.started_at is null then 'wait'
+                when c.ended_at is not null or (c.ends_at is not null and now() > c.ends_at) then 'end'
+                else 'run' end
+    from essay_class c where c.class_name = p_class), 'wait')
+$$;
+-- 끝난(끝날) 시각
+create or replace function essay_end_at(p_class text) returns timestamptz
+language sql stable security definer set search_path = public as $$
+  select case when ended_at is not null and ends_at is not null then least(ended_at, ends_at) else coalesce(ended_at, ends_at) end
+  from essay_class where class_name = p_class
+$$;
+revoke execute on function essay_phase(text) from public, anon, authenticated;
+revoke execute on function essay_end_at(text) from public, anon, authenticated;
+
+-- 학생: 지금 상태 (3~5초마다 물어봄 + 나갈 때 'away'). 시험지는 선생님이 시작한 뒤에만 준다
+create or replace function essay_state(p_state text default 'here', p_at bigint default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  e essays%rowtype;
+  c essay_class%rowtype;
+  v_phase text := essay_phase(me.class_name);
+  v_at timestamptz := now();
+  v_has boolean;
+begin
+  if p_at is not null then
+    v_at := to_timestamp(p_at / 1000.0);
+    if v_at > now() + interval '1 minute' or v_at < now() - interval '1 day' then v_at := now(); end if;
+  end if;
+  update essays set last_seen_at = now(),
+    away_since = case when p_state = 'away' then coalesce(away_since, v_at) else null end,
+    status = case when status = '준비' and v_phase = 'run' then '작성 중' else status end
+  where student_no = me.student_no returning * into e;
+  v_has := found;
+  select * into c from essay_class where class_name = me.class_name;
+  return jsonb_build_object(
+    'now', now(), 'phase', v_phase, 'ready', v_has,
+    'status', e.status, 'submittedAt', e.submitted_at, 'rev', coalesce(e.rev, 0),
+    'startedAt', c.started_at, 'endsAt', essay_end_at(me.class_name),
+    'answers', case when v_has and v_phase <> 'wait' then e.answers end,
+    'exam', case when v_has and v_phase <> 'wait' then
+      (select jsonb_build_object('title', title, 'intro', intro, 'questions', questions, 'minutes', minutes) from essay_exam where id = 1) end,
+    'title', (select title from essay_exam where id = 1));
+end;
+$$;
+grant execute on function essay_state(text, bigint) to anon, authenticated;
+
+-- 학생: 응시 준비
+create or replace function essay_ready() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+begin
+  insert into essays (student_no, ready_at, last_seen_at) values (me.student_no, now(), now())
+  on conflict (student_no) do update set ready_at = coalesce(essays.ready_at, now()), last_seen_at = now(), away_since = null;
+  return essay_state('here', null);
+end;
+$$;
+grant execute on function essay_ready() to anon, authenticated;
+
+-- 학생: 자동 저장 (끝난 뒤 20초까지는 마지막 저장을 받아 줌)
+create or replace function essay_save(p_answers jsonb, p_rev bigint, p_cur int default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  e essays%rowtype;
+  v_phase text := essay_phase(me.class_name);
+begin
+  if jsonb_typeof(p_answers) is distinct from 'array' or length(p_answers::text) > 80000 then raise exception '답안이 너무 길어요'; end if;
+  select * into e from essays where student_no = me.student_no;
+  if not found or v_phase = 'wait' then return jsonb_build_object('ok', false, 'code', 'WAIT'); end if;
+  if e.status = '제출' then return jsonb_build_object('ok', false, 'code', 'LOCKED'); end if;
+  if v_phase = 'end' and now() > essay_end_at(me.class_name) + interval '20 seconds' then
+    return jsonb_build_object('ok', false, 'code', 'END');
+  end if;
+  update essays set answers = p_answers, rev = p_rev, cur = p_cur, status = '작성 중', last_seen_at = now(), updated_at = now()
+  where student_no = me.student_no and rev <= p_rev and status <> '제출';
+  return jsonb_build_object('ok', true);
+end;
+$$;
+grant execute on function essay_save(jsonb, bigint, int) to anon, authenticated;
+
+-- 학생: 제출 (몇 글자를 썼든 제출할 수 있음. 제출하면 잠김)
+create or replace function essay_submit(p_answers jsonb, p_rev bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  e essays%rowtype;
+  v_phase text := essay_phase(me.class_name);
+  v_late boolean;
+begin
+  if jsonb_typeof(p_answers) is distinct from 'array' or length(p_answers::text) > 80000 then raise exception '답안이 너무 길어요'; end if;
+  select * into e from essays where student_no = me.student_no for update;
+  if not found or v_phase = 'wait' then return jsonb_build_object('ok', false, 'code', 'WAIT'); end if;
+  v_late := v_phase = 'end' and now() > essay_end_at(me.class_name) + interval '20 seconds';
+  if e.status <> '제출' then
+    -- 끝난 지 오래면 답은 바꾸지 않고(마지막 저장본 그대로) 제출 표시만
+    update essays set answers = case when v_late or rev > p_rev then answers else p_answers end,
+      rev = greatest(rev, p_rev), status = '제출', submitted_at = now(), away_since = null, updated_at = now()
+    where student_no = me.student_no returning * into e;
+  end if;
+  return jsonb_build_object('ok', true, 'status', e.status, 'submittedAt', e.submitted_at, 'answers', e.answers, 'rev', e.rev);
+end;
+$$;
+grant execute on function essay_submit(jsonb, bigint) to anon, authenticated;
+
+-- 선생님: 시험지 + 반별 진행 상태
+create or replace function admin_essay_get() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  return jsonb_build_object(
+    'now', now(),
+    'exam', (select jsonb_build_object('title', title, 'intro', intro, 'questions', questions, 'minutes', minutes, 'updatedAt', updated_at) from essay_exam where id = 1),
+    'classes', coalesce((select jsonb_agg(jsonb_build_object('className', class_name, 'phase', essay_phase(class_name),
+        'startedAt', started_at, 'endsAt', essay_end_at(class_name))) from essay_class), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_essay_get() to anon, authenticated;
+
+-- 선생님: 시험지 저장. p_exam = {title, intro, minutes, questions:[{q, max}]}
+create or replace function admin_essay_set(p_exam jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_q jsonb;
+begin
+  perform assert_teacher();
+  select coalesce(jsonb_agg(jsonb_build_object('q', left(x ->> 'q', 4000), 'max', greatest(0, least(20000, coalesce(try_num(x ->> 'max'), 0)))::int) order by ord), '[]'::jsonb)
+  into v_q
+  from jsonb_array_elements(case when jsonb_typeof(p_exam -> 'questions') = 'array' then p_exam -> 'questions' else '[]'::jsonb end) with ordinality as t(x, ord)
+  where ord <= 20 and btrim(coalesce(x ->> 'q', '')) <> '';
+  update essay_exam set
+    title = coalesce(nullif(btrim(left(p_exam ->> 'title', 100)), ''), '논술형 평가'),
+    intro = coalesce(left(p_exam ->> 'intro', 4000), ''),
+    minutes = greatest(0, least(600, coalesce(try_num(p_exam ->> 'minutes'), 0)))::int,
+    questions = v_q, updated_at = now()
+  where id = 1;
+  return admin_essay_get();
+end;
+$$;
+grant execute on function admin_essay_set(jsonb) to anon, authenticated;
+
+-- 선생님: 반별 진행. start 시작 | end 끝내기 | reopen 다시 열기(시간 제한 없이) | extend p_min분 더 | reset 이 반 답안·진행 모두 지우기
+create or replace function admin_essay_control(p_class text, p_action text, p_min int default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_min int;
+  v_end timestamptz;
+begin
+  perform assert_teacher();
+  if not exists (select 1 from roster where class_name = p_class) then raise exception '없는 반이에요'; end if;
+  -- 끝난 뒤 다시 열거나 시간을 늘리면: 끝날 때 자동으로 제출된 답안은 다시 쓸 수 있게 풀어 줌 (그 전에 스스로 제출한 학생은 그대로)
+  if p_action in ('reopen', 'extend') and essay_phase(p_class) = 'end' then
+    v_end := essay_end_at(p_class);
+    update essays set status = '작성 중', submitted_at = null
+    where status = '제출' and submitted_at >= v_end and student_no in (select student_no from roster where class_name = p_class);
+  end if;
+  if p_action = 'start' then
+    if (select jsonb_array_length(questions) from essay_exam where id = 1) = 0 then raise exception '문제를 먼저 저장해 주세요'; end if;
+    select minutes into v_min from essay_exam where id = 1;
+    insert into essay_class (class_name, started_at, ends_at, ended_at)
+    values (p_class, now(), case when v_min > 0 then now() + make_interval(mins => v_min) end, null)
+    on conflict (class_name) do update set started_at = excluded.started_at, ends_at = excluded.ends_at, ended_at = null;
+    update essays set status = '작성 중' where status = '준비' and student_no in (select student_no from roster where class_name = p_class);
+  elsif p_action = 'end' then
+    update essay_class set ended_at = now() where class_name = p_class and started_at is not null and ended_at is null;
+  elsif p_action = 'reopen' then
+    update essay_class set ended_at = null, ends_at = null where class_name = p_class and started_at is not null;
+  elsif p_action = 'extend' then
+    update essay_class set ended_at = null, ends_at = greatest(coalesce(ends_at, now()), now()) + make_interval(mins => greatest(1, least(120, coalesce(p_min, 5))))
+    where class_name = p_class and started_at is not null;
+  elsif p_action = 'reset' then
+    delete from essays where student_no in (select student_no from roster where class_name = p_class);
+    delete from essay_class where class_name = p_class;
+  else
+    raise exception '알 수 없는 동작이에요';
+  end if;
+  return admin_essay_live(p_class);
+end;
+$$;
+grant execute on function admin_essay_control(text, text, int) to anon, authenticated;
+
+-- 선생님: 한 반의 논술평가 실시간 현황 (준비·작성·제출, 글자 수, 나가 있음, 이탈·의심 입력 횟수)
+create or replace function admin_essay_live(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c essay_class%rowtype;
+  t0 timestamptz;
+begin
+  perform assert_teacher();
+  select * into c from essay_class where class_name = p_class;
+  t0 := coalesce(c.started_at, now());
+  return jsonb_build_object(
+    'now', now(), 'phase', essay_phase(p_class), 'startedAt', c.started_at, 'endsAt', essay_end_at(p_class),
+    'questions', (select jsonb_array_length(questions) from essay_exam where id = 1),
+    'title', (select title from essay_exam where id = 1),
+    'students', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'studentNo', r.student_no, 'number', r.number, 'name', r.name,
+        'ready', e.student_no is not null, 'readyAt', e.ready_at, 'status', e.status, 'submittedAt', e.submitted_at,
+        'cur', e.cur, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since,
+        'chars', coalesce((select jsonb_agg(length(v) order by ord) from jsonb_array_elements_text(e.answers) with ordinality as a(v, ord)), '[]'::jsonb),
+        'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0)
+      ) order by r.number, r.student_no)
+      from roster r
+      left join essays e on e.student_no = r.student_no
+      left join (
+        select student_no,
+          count(*) filter (where kind = '이탈') as leaves,
+          coalesce(sum(seconds) filter (where kind = '이탈'), 0) as leave_sec,
+          count(*) filter (where kind = '의심 입력') as sus
+        from activity_logs
+        where started_at >= t0 - interval '5 seconds' and (note like '논술%' or field like '논술%')
+        group by student_no
+      ) l on l.student_no = r.student_no
+      where r.class_name = p_class
+    ), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_essay_live(text) to anon, authenticated;
+
+-- 선생님: 학생 한 명의 답안 (실시간 보기 — 1.5초마다 읽음) + 논술평가 중 이탈·의심 입력 기록
+create or replace function admin_essay_detail(p_student_no text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r roster%rowtype;
+  e essays%rowtype;
+begin
+  perform assert_teacher();
+  select * into r from roster where student_no = p_student_no;
+  if not found then raise exception '명렬표에 없는 학번이에요'; end if;
+  select * into e from essays where student_no = r.student_no;
+  return jsonb_build_object(
+    'now', now(), 'phase', essay_phase(r.class_name),
+    'student', jsonb_build_object('studentNo', r.student_no, 'name', r.name, 'className', r.class_name, 'number', r.number),
+    'exam', (select jsonb_build_object('title', title, 'intro', intro, 'questions', questions, 'minutes', minutes) from essay_exam where id = 1),
+    'essay', case when e.student_no is null then null else jsonb_build_object('answers', e.answers, 'cur', e.cur, 'status', e.status,
+      'readyAt', e.ready_at, 'submittedAt', e.submitted_at, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since) end,
+    'logs', coalesce((select jsonb_agg(jsonb_build_object('kind', kind, 'at', started_at, 'seconds', seconds, 'field', field, 'delta', delta) order by started_at)
+      from activity_logs where student_no = r.student_no and (note like '논술%' or field like '논술%')), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_essay_detail(text) to anon, authenticated;
+
+-- 선생님: 학생 한 명의 제출을 풀어 다시 쓰게 함
+create or replace function admin_essay_unsubmit(p_student_no text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  update essays set status = '작성 중', submitted_at = null, rev = (extract(epoch from now()) * 1000)::bigint, updated_at = now()
+  where student_no = p_student_no and status = '제출';
+end;
+$$;
+grant execute on function admin_essay_unsubmit(text) to anon, authenticated;
+
+-- 선생님: 답안 내려받기 (p_class 가 없으면 전체)
+create or replace function admin_essay_export(p_class text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  return jsonb_build_object(
+    'exam', (select jsonb_build_object('title', title, 'questions', questions) from essay_exam where id = 1),
+    'rows', coalesce((
+      select jsonb_agg(jsonb_build_object('studentNo', r.student_no, 'className', r.class_name, 'number', r.number, 'name', r.name,
+        'status', e.status, 'submittedAt', e.submitted_at, 'answers', e.answers) order by r.class_name, r.number, r.student_no)
+      from roster r join essays e on e.student_no = r.student_no
+      where p_class is null or r.class_name = p_class), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_essay_export(text) to anon, authenticated;

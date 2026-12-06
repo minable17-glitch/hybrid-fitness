@@ -98,3 +98,35 @@ export function useLive(active, step) {
   }, [active, step]);
   return focusUntil;
 }
+
+/**
+ * 집중 모드 — 뒤로가기·바깥 링크·새로고침(닫기)을 막는다. (홈 버튼·앱 전환은 브라우저가 막을 수 없음 → 이탈로 기록)
+ * 설계도(선생님이 켰을 때)와 논술평가(시험 중 항상)에서 씀.
+ */
+export function useFocusTrap(on, onBlocked) {
+  const cb = useRef(onBlocked);
+  cb.current = onBlocked;
+  useEffect(() => {
+    if (!on) return undefined;
+    window.__hfFocus = true;   // 집중 모드 중에는 새 버전 자동 새로고침을 미룸 (main.jsx)
+    let pushed = 0;
+    const fill = () => { while (pushed < 2) { history.pushState({ hfFocus: true }, ''); pushed += 1; } };
+    fill();
+    const onPop = () => { pushed = Math.max(0, pushed - 1); fill(); cb.current('뒤로가기'); };
+    const onClick = (e) => {
+      const a = e.target.closest?.('a[href]');
+      if (a && !(a.getAttribute('href') || '').startsWith('#')) { e.preventDefault(); e.stopPropagation(); cb.current('링크'); }
+    };
+    const onBefore = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('popstate', onPop);
+    document.addEventListener('click', onClick, true);
+    window.addEventListener('beforeunload', onBefore);
+    return () => {
+      window.__hfFocus = false;
+      window.removeEventListener('popstate', onPop);
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('beforeunload', onBefore);
+      if (pushed) history.go(-pushed);
+    };
+  }, [on]);
+}

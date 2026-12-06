@@ -488,3 +488,24 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .fhint { display: block; font-size: 12.5px; color: var(--body-muted); margin: -2px 0 4px; line-height: 1.4; }
 .fmt-img { display: block; width: 100%; max-width: 720px; height: auto; aspect-ratio: 1672 / 941; border-radius: 12px; border: 1px solid var(--border-color); background: #fff; margin: 8px auto; }
 .cf3 tr.grp td { border-top: 2px solid var(--primary); }
+
+/* ── 로그인 뒤 고르는 화면 · 논술형 평가 (2026-12-06) ── */
+.mode-btn { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 18px 16px; border-radius: var(--radius-sm); border: 2px solid var(--primary); background: var(--primary-soft); color: var(--body-color); cursor: pointer; font: inherit; }
+.mode-btn.essay { border-color: var(--accent); background: var(--accent-soft); }
+.mode-btn b { display: block; font-size: 18px; }
+.mode-btn small { display: block; font-size: 13px; color: var(--body-muted); margin-top: 2px; }
+.mode-icon { font-size: 34px; line-height: 1; }
+.essay-rules { padding-left: 20px; margin: 8px 0 16px; line-height: 1.7; }
+.essay-big { padding: 16px; font-size: 18px; }
+.essay-wait-icon { font-size: 48px; }
+.essay-text { white-space: pre-wrap; line-height: 1.65; margin: 0 0 10px; }
+.essay-q textarea { min-height: 220px; font-size: 16px; line-height: 1.7; }
+.essay-count { font-size: 13px; color: var(--body-muted); text-align: right; margin-top: -6px; }
+.essay-count.over { color: var(--danger); font-weight: 700; }
+.essay-edit-q { border-top: 1px solid var(--border-color); padding-top: 10px; margin-top: 4px; }
+.essay-row.ready .live-state { color: var(--primary); }
+.essay-row.none { opacity: 0.6; }
+.essay-watch { padding: 12px; max-width: 860px; margin: 0 auto; width: 100%; overflow-y: auto; }
+.essay-q.cur { border: 2px solid var(--accent); }
+.essay-answer { white-space: pre-wrap; line-height: 1.7; background: #fff; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px 12px; min-height: 60px; transition: background 0.6s; }
+.essay-answer.hot { background: #fff7d6; }

@@ -59,7 +59,7 @@ function payloadOf(section, v, runSec) {
   }
 }
 
-export default function StudentApp({ student, onLogout }) {
+export default function StudentApp({ student, onLogout, onHome }) {
   setQueueStudent(student.studentNo);
   const [state, setState] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -243,6 +243,7 @@ export default function StudentApp({ student, onLogout }) {
             <div className="sub">{clsLabel(state.me?.className ?? student.className)} {state.me?.number ?? student.number}번 {student.name}</div>
           </div>
           <span className={`save-chip ${pendingN && offline ? 'warn' : ''}`}>{saveText}</span>
+          {onHome && <button className="hbtn" type="button" id="goHome" onClick={onHome}>처음 화면</button>}
           <button className="hbtn" type="button" onClick={logout}>로그아웃</button>
         </div>
         <nav className="steps">

@@ -170,6 +170,17 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 진행 현황의 '목표 부위' ✓ 는 설계도 5동작 모두 목표 부위·종류를 골랐는지(admin_overview). 설계도 내보내기 열이 동작별 목표부위·종류·근거 3칸으로 바뀜.
 - SQL: 설계도사양_1203.sql (scores.marks, design_errors, admin_overview, admin_save_marks).
 
+### 5-21. 논술형 평가 모드 (2026-12-06)
+- 로그인 뒤 **고르는 화면**(`ModeGate.jsx`): 체력 프로그램 구성 / 논술형 평가. 고른 값은 `sessionStorage('hybrid_work')`. 두 화면 모두 머리글 '처음 화면'으로 돌아옴(시험 중에는 숨김).
+- 학생(`EssayApp.jsx`): **응시 준비** → 대기(3초마다 `essay_state`) → 선생님이 그 반 **시작**을 누르면 시험지 표시 → 제출.
+  - 시험 중 항상: 붙여넣기 차단(`useNoPaste` + beforeinput), 이탈 기록(`useGuard`, note '논술평가'), 집중 모드(`useFocusTrap` — guard.js 로 옮김), 한 번에 20자 이상 늘면 '의심 입력'(field '논술 N번').
+  - 자동 저장 1초(최대 3초 간격) + 기기 보관(`hybrid_essay_학번`). 끝나면(선생님 끝내기·제한 시간) 쓰던 답 자동 제출(끝난 뒤 20초까지 서버가 받음).
+- 교사('논술평가' 탭, `AdminEssay.jsx`): ① 시험지(제목·유의 사항·제한 시간·문제별 글자 수 제한, 전 반 공통) ② 반별 시작/끝내기/+5분/다시 열기/처음으로 되돌리기/답안 내려받기(xlsx) ③ 실시간 현황(준비됨·쓰는 중·나가 있음·제출, 글자 수, 이탈·의심 입력) ④ 학생을 누르면 답안 실시간 보기(1.5초) + 제출 풀기.
+- DB: `essay_exam`(1줄) · `essay_class`(반별 started_at/ends_at/ended_at) · `essays`(학생 답안). RPC: `essay_state/ready/save/submit`, `admin_essay_get/set/control/live/detail/unsubmit/export`.
+  시험지는 서버가 **시작 뒤에만** 내려 줌. '다시 열기'는 끝날 때 자동 제출된 답만 풀어 줌.
+- `admin_overview` 의 이탈·의심 입력 집계에서 논술 기록(note/field 가 '논술'로 시작)은 뺌. 델타 SQL: 「논술평가.sql」.
+- 채점 기능은 아직 없음(답안은 xlsx 로 내려받아 채점).
+
 ## 6. 설계도 화면 보안 (PRD)
 
 `DesignStep.jsx`

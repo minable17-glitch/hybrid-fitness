@@ -11,6 +11,7 @@ import { appendLog } from '../lib/offlineQueue';
 import { mirrorPush } from '../lib/api';
 import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS } from '../lib/mirror';
 import { Modal } from './ui';
+import { useFocusTrap } from '../lib/guard';
 
 const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'emomRep', 'work', 'rest', 'runM'];
 
@@ -38,38 +39,6 @@ function useMirrorPush(active, rootRef, dataRef, extraRef) {
     }, MIRROR_FAST_MS);
     return () => clearInterval(id);
   }, [active, rootRef, dataRef, extraRef]);
-}
-
-/**
- * 집중 모드 덫 (선생님이 켜 둔 동안, 제출 전까지): 뒤로가기 · 화면 안 링크 · 새로고침/닫기.
- * 홈 버튼·앱 전환은 웹에서 막을 수 없다 (그건 이탈 기록이 잡음).
- */
-function useFocusTrap(on, onBlocked) {
-  const cb = useRef(onBlocked);
-  cb.current = onBlocked;
-  useEffect(() => {
-    if (!on) return undefined;
-    window.__hfFocus = true;   // 집중 모드 중에는 새 버전 자동 새로고침을 미룸 (main.jsx)
-    let pushed = 0;
-    const fill = () => { while (pushed < 2) { history.pushState({ hfFocus: true }, ''); pushed += 1; } };
-    fill();
-    const onPop = () => { pushed = Math.max(0, pushed - 1); fill(); cb.current('뒤로가기'); };
-    const onClick = (e) => {
-      const a = e.target.closest?.('a[href]');
-      if (a && !(a.getAttribute('href') || '').startsWith('#')) { e.preventDefault(); e.stopPropagation(); cb.current('링크'); }
-    };
-    const onBefore = (e) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('popstate', onPop);
-    document.addEventListener('click', onClick, true);
-    window.addEventListener('beforeunload', onBefore);
-    return () => {
-      window.__hfFocus = false;
-      window.removeEventListener('popstate', onPop);
-      document.removeEventListener('click', onClick, true);
-      window.removeEventListener('beforeunload', onBefore);
-      if (pushed) history.go(-pushed);
-    };
-  }, [on]);
 }
 
 export default function DesignStep({ studentNo, design, runSec, settings, onChange, onSubmit, onReopen, onSaveNow, showToast, preview, mirror, diag, focusUntil = null }) {

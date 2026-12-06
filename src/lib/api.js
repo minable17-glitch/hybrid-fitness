@@ -123,3 +123,28 @@ export const mirrorPush = (data, view) => rpc('mirror_push', { p_data: data, p_v
 export const adminLive = (cls) => rpc('admin_live', { p_class: cls });
 export const adminMirror = (studentNo) => rpc('admin_mirror', { p_student_no: studentNo });
 export const adminSetFocus = (cls, on) => rpc('admin_set_focus', { p_class: cls, p_on: on });
+
+/* ── 논술형 평가 (2026-12-06) ── */
+export const essayState = (state = 'here', at = null) => { void rememberToken(); return rpc('essay_state', { p_state: state, p_at: at }); };
+export const essayReady = () => rpc('essay_ready');
+export const essaySave = (answers, rev, cur = null) => rpc('essay_save', { p_answers: answers, p_rev: rev, p_cur: cur });
+export const essaySubmit = (answers, rev) => rpc('essay_submit', { p_answers: answers, p_rev: rev });
+/** 화면을 떠나는 순간 '나감' 알림 (탭이 닫혀도 가도록 keepalive) */
+export function essayBeacon(at = Date.now()) {
+  const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (!url || !key || !lastToken) { rpc('essay_state', { p_state: 'away', p_at: at }).catch(() => {}); return; }
+  try {
+    fetch(`${url}/rest/v1/rpc/essay_state`, {
+      method: 'POST', keepalive: true,
+      headers: { apikey: key, Authorization: `Bearer ${lastToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_state: 'away', p_at: at }),
+    }).catch(() => {});
+  } catch { /* 무시 */ }
+}
+export const adminEssayGet = () => rpc('admin_essay_get');
+export const adminEssaySet = (exam) => rpc('admin_essay_set', { p_exam: exam });
+export const adminEssayControl = (cls, action, min = null) => rpc('admin_essay_control', { p_class: cls, p_action: action, p_min: min });
+export const adminEssayLive = (cls) => rpc('admin_essay_live', { p_class: cls });
+export const adminEssayDetail = (studentNo) => rpc('admin_essay_detail', { p_student_no: studentNo });
+export const adminEssayUnsubmit = (studentNo) => rpc('admin_essay_unsubmit', { p_student_no: studentNo });
+export const adminEssayExport = (cls = null) => rpc('admin_essay_export', { p_class: cls });
