@@ -509,3 +509,40 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .essay-q.cur { border: 2px solid var(--accent); }
 .essay-answer { white-space: pre-wrap; line-height: 1.7; background: #fff; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px 12px; min-height: 60px; transition: background 0.6s; }
 .essay-answer.hot { background: #fff7d6; }
+.essay-body { margin-bottom: 12px; }
+.essay-text.strong { font-weight: 800; font-size: 17px; }
+.essay-quote { display: flex; gap: 10px; background: var(--info-soft); border-radius: var(--radius-sm); padding: 10px 12px; margin: 0 0 10px; line-height: 1.65; }
+.essay-quote b { flex: none; }
+.essay-box { border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px 12px; margin: 0 0 10px; background: #fff; line-height: 1.65; }
+.essay-box.cond { background: var(--accent-soft); border-color: transparent; }
+.essay-box-title { font-weight: 800; margin-bottom: 4px; }
+.essay-box ul, .essay-box ol { margin: 0; padding-left: 20px; }
+.essay-box .essay-text:last-child { margin-bottom: 0; }
+.essay-table-wrap { overflow-x: auto; }
+.essay-table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.essay-table th, .essay-table td { border: 1px solid var(--border-color); padding: 7px 10px; text-align: left; }
+.essay-table th { background: var(--primary-soft); }
+.essay-part { margin-top: 12px; }
+.essay-part-label { display: block; font-weight: 800; margin-bottom: 6px; }
+.essay-q .essay-part textarea { min-height: 0; font-size: 16px; line-height: 1.7; }
+.essay-q .essay-part input[type=text] { font-size: 16px; max-width: 320px; }
+.essay-pick { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
+.essay-pick-label { flex: none; width: 76px; font-size: 13px; font-weight: 700; color: var(--body-muted); padding-top: 9px; }
+.essay-total { background: #fff; color: var(--primary); border-radius: 99px; padding: 4px 12px; }
+.essay-details { margin: 6px 0 10px; }
+.essay-details summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--body-muted); }
+.essay-answers { border-radius: var(--radius-sm); transition: background 0.6s; }
+.essay-answers.hot { background: #fff7d6; }
+.essay-ans-part { margin-bottom: 8px; }
+.essay-ans-part .essay-part-label { font-size: 13px; color: var(--body-muted); margin-bottom: 3px; }
+.essay-ans-part .essay-answer { min-height: 0; background: transparent; }
+.essay-grade { margin-top: 12px; border-top: 2px dashed var(--border-color); padding-top: 10px; }
+.essay-check { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border-color); }
+.essay-check-text { font-size: 14px; min-width: 0; }
+.essay-check-text .muted { font-size: 12.5px; line-height: 1.5; }
+.seg-btns { display: flex; gap: 6px; flex: none; }
+.seg-btns .chip { padding: 6px 12px; font-size: 14px; }
+.essay-score { border-top: 1px solid var(--border-color); padding-top: 10px; margin-top: 2px; font-size: 14px; }
+.essay-qscore { font-size: 17px; color: var(--primary); }
+.essay-base.on { border: 2px solid var(--accent); }
+@media (max-width: 640px) { .essay-check { flex-direction: column; align-items: flex-start; } .essay-pick { flex-direction: column; gap: 2px; } .essay-pick-label { padding-top: 0; } }

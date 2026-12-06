@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { essayState, essayReady, essaySave, essaySubmit, essayBeacon } from '../lib/api';
 import { appendLog, setQueueStudent, flushAll } from '../lib/offlineQueue';
 import { useGuard, useNoPaste, useFocusTrap, awayKey } from '../lib/guard';
 import { clsLabel } from '../lib/design';
 import { Modal, useToast, useHeaderHeight } from './ui';
+import { normQuestions, normAnswers, blankParts, partLabel } from '../lib/essay';
+import { QuestionBody } from './EssayParts';
 
 const draftKey = (no) => `hybrid_essay_${no}`;
 const SUS_CHARS = 20;          // 한 번에 이만큼 글자가 늘면 '의심 입력'으로 기록
@@ -50,12 +52,12 @@ export default function EssayApp({ student, onLogout, onHome }) {
       inited.current = true;
       const d = readDraft(no);
       const useDraft = d && Array.isArray(d.answers) && d.rev > (Number(r.rev) || 0) && r.status !== '제출';
-      const a = (useDraft ? d.answers : r.answers).map((x) => String(x ?? ''));
+      const a = normAnswers(normQuestions(r.exam?.questions), useDraft ? d.answers : r.answers);
       ansRef.current = a; revRef.current = useDraft ? d.rev : Number(r.rev) || 0;
       setAnswers(a);
       if (useDraft) { setSaveState('dirty'); firstDirty.current = Date.now(); }
     }
-    if (r.status === '제출' && r.answers && saveState !== 'dirty') { ansRef.current = r.answers.map((x) => String(x ?? '')); setAnswers(ansRef.current); }
+    if (r.status === '제출' && r.answers && saveState !== 'dirty') { ansRef.current = normAnswers(normQuestions(r.exam?.questions), r.answers); setAnswers(ansRef.current); }
     setSt(r);
     setError('');
   }, [no, saveState]);
@@ -68,7 +70,8 @@ export default function EssayApp({ student, onLogout, onHome }) {
   const phase = !st ? null : st.phase === 'run' && timeUp ? 'end' : st.phase;
   const submitted = st?.status === '제출';
   const running = !!st?.ready && phase === 'run' && !submitted && !!st.exam;
-  const questions = st?.exam?.questions || [];
+  const rawQs = st?.exam?.questions;
+  const questions = useMemo(() => normQuestions(rawQs), [JSON.stringify(rawQs || [])]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // 처음 불러오기 + 주기적으로 상태 확인
   useEffect(() => {
@@ -124,12 +127,14 @@ export default function EssayApp({ student, onLogout, onHome }) {
     if (again.current) { again.current = false; void doSave(); }
   }, []);
 
-  function change(i, value) {
+  function change(i, part, value) {
     if (!running) return;
-    const prev = ansRef.current[i] || '';
-    const delta = value.length - prev.length;
-    if (delta >= SUS_CHARS) appendLog({ type: 'paste', field: `논술 ${i + 1}번`, at: Date.now(), delta });
-    const next = questions.map((_, k) => (k === i ? value : ansRef.current[k] || ''));
+    if (typeof value === 'string') {
+      const delta = value.length - String(ansRef.current[i]?.[part.key] ?? '').length;
+      if (delta >= SUS_CHARS) appendLog({ type: 'paste', field: `논술 ${partLabel(questions[i], part, i)}`.slice(0, 60), at: Date.now(), delta });
+    }
+    const base = normAnswers(questions, ansRef.current);
+    const next = base.map((a, k) => (k === i ? { ...a, [part.key]: value } : a));
     ansRef.current = next; revRef.current = Date.now(); curRef.current = i;
     setAnswers(next);
     try { localStorage.setItem(draftKey(no), JSON.stringify({ answers: next, rev: revRef.current })); } catch { /* 무시 */ }
@@ -152,7 +157,7 @@ export default function EssayApp({ student, onLogout, onHome }) {
         try { localStorage.removeItem(draftKey(no)); } catch { /* 무시 */ }
         setSaveState('saved');
         setSt((s) => s && { ...s, status: r.status, submittedAt: r.submittedAt });
-        if (r.answers) { ansRef.current = r.answers.map((x) => String(x ?? '')); setAnswers(ansRef.current); }
+        if (r.answers) { ansRef.current = normAnswers(questions, r.answers); setAnswers(ansRef.current); }
         void flushAll();
         if (!auto) showToast('제출했어요');
       } else essayState().then((x) => takeRef.current(x)).catch(() => {});
@@ -162,7 +167,7 @@ export default function EssayApp({ student, onLogout, onHome }) {
     }
     setBusy(false);
     setDialog(null);
-  }, [no, showToast]);
+  }, [no, showToast, questions]);
 
   // 시간이 끝났거나 선생님이 끝냈으면 → 지금까지 쓴 것을 자동으로 제출
   useEffect(() => {
@@ -176,8 +181,9 @@ export default function EssayApp({ student, onLogout, onHome }) {
     setBusy(false);
   }
   function askSubmit() {
-    const blanks = questions.map((_, i) => (String(answers[i] || '').trim() ? null : i + 1)).filter(Boolean);
-    const over = questions.map((q, i) => (q.max > 0 && (answers[i] || '').length > q.max ? i + 1 : null)).filter(Boolean);
+    const blanks = blankParts(questions, answers);
+    const over = [];
+    questions.forEach((q, i) => q.parts.forEach((p) => { if (p.max > 0 && String(answers[i]?.[p.key] ?? '').length > p.max) over.push(partLabel(q, p, i)); }));
     setDialog({ blanks, over });
   }
 
@@ -222,25 +228,50 @@ export default function EssayApp({ student, onLogout, onHome }) {
           <h2>{st.exam?.title || '논술형 평가'}</h2>
           {st.exam?.intro && <p className="essay-text">{st.exam.intro}</p>}
         </div>
-        {questions.map((q, i) => {
-          const len = (answers[i] || '').length;
-          const over = q.max > 0 && len > q.max;
-          return (
-            <div className="card essay-q" key={i}>
-              <h3>{i + 1}번</h3>
-              <p className="essay-text">{q.q}</p>
-              <div className="field">
-                <textarea rows={10} value={answers[i] || ''} disabled={ro} data-essay={i} aria-label={`${i + 1}번 답`}
-                  autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={ro ? '' : '여기에 답을 써요'}
-                  className={over ? 'bad' : ''}
-                  onFocus={() => { curRef.current = i; }}
-                  onBeforeInput={(e) => { if (/insertFromPaste|insertFromDrop/.test(e.nativeEvent?.inputType || '')) e.preventDefault(); }}
-                  onChange={(e) => change(i, e.target.value)} />
-              </div>
-              <div className={`essay-count ${over ? 'over' : ''}`} data-count={i}>글자 수 <b>{len}</b>{q.max > 0 ? ` / ${q.max}자` : '자'}{over ? ' · 글자 수를 넘었어요' : ''}</div>
-            </div>
-          );
-        })}
+        {questions.map((q, i) => (
+          <div className="card essay-q" key={i} data-q={i}>
+            <h3>{q.title || `${i + 1}번`}</h3>
+            <QuestionBody q={q} />
+            {q.parts.map((p) => {
+              const v = answers[i]?.[p.key];
+              const id = `${i}-${p.key}`;
+              if (p.type === 'pick') {
+                return (
+                  <div className="essay-part" key={p.key} data-part={id}>
+                    <div className="essay-part-label">{p.label}</div>
+                    {p.groups.map((g, gi) => (
+                      <div className="essay-pick" key={gi}>
+                        <span className="essay-pick-label">{g.label}</span>
+                        <div className="chips">
+                          {g.options.map((o, oi) => (
+                            <button key={oi} type="button" disabled={ro} data-pick={`${id}-${gi}-${oi}`} className={`chip ${v?.[gi] === oi ? 'on' : ''}`}
+                              onClick={() => { curRef.current = i; change(i, p, p.groups.map((_, k) => (k === gi ? oi : v?.[k] ?? null))); }}>{o}</button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              }
+              const len = String(v ?? '').length;
+              const over = p.max > 0 && len > p.max;
+              const props = {
+                value: v ?? '', disabled: ro, 'data-essay': id, 'aria-label': partLabel(q, p, i), id: `es-${id}`,
+                autoComplete: 'off', autoCorrect: 'off', spellCheck: false, placeholder: ro ? '' : '여기에 써요', className: over ? 'bad' : '',
+                onFocus: () => { curRef.current = i; },
+                onBeforeInput: (e) => { if (/insertFromPaste|insertFromDrop/.test(e.nativeEvent?.inputType || '')) e.preventDefault(); },
+                onChange: (e) => change(i, p, e.target.value),
+              };
+              return (
+                <div className="essay-part" key={p.key} data-part={id}>
+                  {p.label && <label className="essay-part-label" htmlFor={`es-${id}`}>{p.label}</label>}
+                  <div className="field">{p.type === 'short' ? <input type="text" maxLength={40} {...props} /> : <textarea rows={p.rows || 6} {...props} />}</div>
+                  {p.type !== 'short' && <div className={`essay-count ${over ? 'over' : ''}`} data-count={id}>글자 수 <b>{len}</b>{p.max > 0 ? ` / ${p.max}자` : '자'}{over ? ' · 글자 수를 넘었어요' : ''}</div>}
+                </div>
+              );
+            })}
+          </div>
+        ))}
         {running && (
           <div className="card row between">
             <span className="muted">다 썼으면 제출해요. 제출하면 고칠 수 없어요.</span>
@@ -272,8 +303,8 @@ export default function EssayApp({ student, onLogout, onHome }) {
           { label: busy ? '제출 중…' : '제출', id: 'essaySubmitOk', disabled: busy, onClick: () => submit(false) },
         ]}>
           <p>제출하면 <b>더 고칠 수 없어요.</b></p>
-          {dialog.blanks.length > 0 && <p className="msg msg-warn" id="essayBlanks">아직 안 쓴 문제: {dialog.blanks.map((n) => `${n}번`).join(', ')}</p>}
-          {dialog.over.length > 0 && <p className="msg msg-warn">글자 수를 넘은 문제: {dialog.over.map((n) => `${n}번`).join(', ')}</p>}
+          {dialog.blanks.length > 0 && <p className="msg msg-warn" id="essayBlanks">아직 안 쓴 칸: {dialog.blanks.join(', ')}</p>}
+          {dialog.over.length > 0 && <p className="msg msg-warn">글자 수를 넘은 칸: {dialog.over.join(', ')}</p>}
         </Modal>
       )}
       {focusMsg && (

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport } from '../lib/api';
+import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport, adminEssayGrade } from '../lib/api';
+import { normQuestions, normAnswers, allBlank, pickText, qChars, markValues, gradeOf, maxTotal } from '../lib/essay';
+import { QuestionBody } from './EssayParts';
 import { clsLabel } from '../lib/design';
 import { LIVE_POLL_MS, LIVE_STALE_SEC, MIRROR_FAST_MS } from '../lib/mirror';
 import { Modal, useToast } from './ui';
@@ -36,12 +38,13 @@ function ExamEditor({ showToast, onSaved }) {
     adminEssayGet().then((r) => { setExam(r.exam); if (!r.exam.questions.length) setOpen(true); }).catch((e) => showToast(e.message));
   }, [showToast]);
   if (!exam) return <div className="card">시험지를 불러오는 중…</div>;
+  const structured = exam.questions.some((q) => Array.isArray(q.parts));   // 여러 칸짜리 시험지(SQL로 넣음)는 여기서 문제를 고치지 않음
   const set = (patch) => { setExam((x) => ({ ...x, ...patch })); setDirty(true); };
   const setQ = (i, patch) => set({ questions: exam.questions.map((q, k) => (k === i ? { ...q, ...patch } : q)) });
   async function save() {
     setPending(true);
     try {
-      const r = await adminEssaySet(exam);
+      const r = await adminEssaySet(structured ? { title: exam.title, intro: exam.intro, minutes: exam.minutes } : exam);
       setExam(r.exam); setDirty(false); setOpen(false); onSaved?.();
       showToast('시험지를 저장했어요');
     } catch (e) { showToast(e.message); }
@@ -60,7 +63,11 @@ function ExamEditor({ showToast, onSaved }) {
             <div className="field" style={{ width: 150 }}><label htmlFor="exMin">제한 시간(분, 0=없음)</label><input id="exMin" type="number" min="0" max="600" value={exam.minutes} onChange={(e) => set({ minutes: e.target.value })} /></div>
           </div>
           <div className="field"><label htmlFor="exIntro">유의 사항 (시험지 맨 위에 보여요)</label><textarea id="exIntro" rows={3} value={exam.intro} onChange={(e) => set({ intro: e.target.value })} placeholder="예) 각 문제를 읽고 자신의 생각을 근거와 함께 쓰세요." /></div>
-          {exam.questions.map((q, i) => (
+          {structured && (
+            <div className="msg msg-info" id="examStructured">이 시험지의 문항은 SQL로 넣은 것이라 여기서는 제목·제한 시간·유의 사항만 고칠 수 있어요. (정답·예시 답안·채점 기준은 학생 답안을 누르면 채점 칸 옆에 보여요.)
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{exam.questions.map((q, i) => <li key={i}>{q.title}</li>)}</ul></div>
+          )}
+          {!structured && exam.questions.map((q, i) => (
             <div className="essay-edit-q" key={i}>
               <div className="row between">
                 <b>{i + 1}번 문제</b>
@@ -73,7 +80,7 @@ function ExamEditor({ showToast, onSaved }) {
             </div>
           ))}
           <div className="row between">
-            <button className="btn btn-outline" type="button" id="addQ" disabled={exam.questions.length >= 20} onClick={() => set({ questions: [...exam.questions, { q: '', max: 0 }] })}>+ 문제 추가</button>
+            <button className="btn btn-outline" type="button" id="addQ" style={structured ? { visibility: 'hidden' } : undefined} disabled={structured || exam.questions.length >= 20} onClick={() => set({ questions: [...exam.questions, { q: '', max: 0 }] })}>+ 문제 추가</button>
             <button className="btn btn-primary" type="button" id="examSave" disabled={pending || !dirty} onClick={save}>{pending ? '저장 중…' : '시험지 저장'}</button>
           </div>
           <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>시험지는 모든 반이 같이 써요. 학생에게는 선생님이 그 반의 <b>시작</b>을 누른 뒤에만 보여요. 제한 시간은 시작을 누르는 순간부터 재요.</p>
@@ -87,13 +94,21 @@ async function exportAnswers(cls, showToast) {
   try {
     const XLSX = await import('xlsx');
     const d = await adminEssayExport(cls);
-    const qs = d.exam.questions || [];
-    const head = ['반', '번호', '이름', '상태', '제출 시각', ...qs.flatMap((_, i) => [`${i + 1}번 답`, `${i + 1}번 글자 수`])];
-    const rows = d.rows.map((r) => [clsLabel(r.className), r.number, r.name, r.status, r.submittedAt ? new Date(r.submittedAt).toLocaleString('ko-KR') : '',
-      ...qs.flatMap((_, i) => [r.answers?.[i] || '', (r.answers?.[i] || '').length])]);
+    const qs = normQuestions(d.exam.questions);
+    const cols = qs.flatMap((q, i) => q.parts.map((p) => ({ i, p, name: `${i + 1}번 ${p.label || '답'}` })));
+    const head = ['반', '번호', '이름', '상태', '제출 시각', ...cols.map((c) => c.name), ...qs.map((_, i) => `${i + 1}번 점수`), '합계', '글자 수'];
+    const rows = d.rows.map((r) => {
+      const a = r.answers ? normAnswers(qs, r.answers) : null;
+      const sc = r.score;
+      const base = sc?.base ?? (!a || allBlank(qs, a));
+      return [clsLabel(r.className), r.number, r.name, r.status || '미응시', r.submittedAt ? new Date(r.submittedAt).toLocaleString('ko-KR') : '',
+        ...cols.map((c) => (!a ? '' : c.p.type === 'pick' ? pickText(c.p, a[c.i][c.p.key]) : a[c.i][c.p.key])),
+        ...qs.map((_, i) => (base ? '' : sc?.scores?.[i] ?? '')),
+        base ? (sc?.baseScore != null ? sc.baseScore : '기본점수') : sc?.total ?? '',
+        a ? qs.reduce((n, q, i) => n + qChars(q, a[i]), 0) : 0];
+    });
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), '답안');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['번호', '문제'], ...qs.map((q, i) => [i + 1, q.q])]), '문제');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), '답안·점수');
     XLSX.writeFile(wb, `논술평가_답안_${cls ? clsLabel(cls) : '전체'}.xlsx`);
   } catch (e) { showToast(e.message); }
 }
@@ -151,6 +166,14 @@ export default function AdminEssay({ cls }) {
         {s.ready && phase !== 'wait' && <span className="chip static in" data-chars={s.studentNo}>글자 {sum(s.chars)}{s.chars?.length > 1 ? ` (${s.chars.join(' · ')})` : ''}</span>}
         {s.leaves > 0 && <span className={`chip static ${s.leaveSec > 30 ? 'warn' : ''}`} data-leaves={s.studentNo}>🚪 이탈 {s.leaves}번 · {secTxt(s.leaveSec)}</span>}
         {s.sus > 0 && <span className="chip static warn">⚠️ 의심 입력 {s.sus}번</span>}
+        {(() => {
+          const blank = !s.ready || sum(s.chars) === 0;
+          const base = s.score?.base ?? (phase === 'end' && blank);
+          if (base) return <span className="chip static" data-score={s.studentNo}>기본점수{s.score?.baseScore != null ? ` ${s.score.baseScore}점` : ''}</span>;
+          if (s.score?.total != null) return <span className="chip static on" data-score={s.studentNo}>채점 {s.score.total}점</span>;
+          if (s.score) return <span className="chip static" data-score={s.studentNo}>채점 중</span>;
+          return null;
+        })()}
       </span>
     </button>
   );
@@ -182,14 +205,15 @@ export default function AdminEssay({ cls }) {
         {!data.questions && <div className="msg msg-warn" style={{ marginTop: 10, marginBottom: 0 }}>위 ①에서 문제를 먼저 저장해 주세요.</div>}
       </div>
       <div className="msg msg-info">3초마다 새로 읽어요. 학생이 <b>응시 준비</b>를 누르면 '준비됨'으로 떠요. <b>시작</b>을 눌러야 그 반 학생들에게 시험지가 보여요.
-        학생을 누르면 지금 쓰고 있는 답을 실시간으로 볼 수 있어요. 시험 중에는 붙여넣기·뒤로가기·새로고침이 막히고, 화면을 벗어나면 '나가 있음'으로 뜨고 기록돼요.</div>
+        학생을 누르면 지금 쓰고 있는 답을 실시간으로 보고, <b>채점</b>(확인 칸 → 자동 환산 → 합계)도 거기서 해요. 시험 중에는 붙여넣기·뒤로가기·새로고침이 막히고, 화면을 벗어나면 '나가 있음'으로 뜨고 기록돼요.</div>
       <div className="card live-group" id="essayBoard">
         <h3>{clsLabel(cls)} 학생 <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>
           {phase === 'wait' ? `준비됨 ${by('ready').length} · 준비 안 함 ${by('none').length}` : `쓰는 중 ${by('write').length} · 나가 있음 ${by('away').length} · 소식 없음 ${by('stale').length} · 제출 ${by('done').length} · 안 들어옴 ${by('none').length}`}</span></h3>
         {sorted.map(row)}
         {!st.length && <p className="muted">이 반에 학생이 없어요</p>}
       </div>
-      {watch && <EssayWatch studentNo={watch} onClose={() => setWatch(null)} showToast={showToast} />}
+      {watch && <EssayWatch key={watch} studentNo={watch} onClose={() => setWatch(null)} showToast={showToast}
+        list={[...st].sort((a, b) => (a.number ?? 0) - (b.number ?? 0)).map((x) => x.studentNo)} onGo={setWatch} />}
       {confirm === 'start' && (
         <Modal title="논술평가를 시작할까요?" onClose={() => setConfirm(null)} buttons={[
           { label: '취소', cls: 'btn-outline', onClick: () => setConfirm(null) },
@@ -220,34 +244,64 @@ export default function AdminEssay({ cls }) {
   );
 }
 
-/* ── 학생 답안 실시간 보기 ── */
-function EssayWatch({ studentNo, onClose, showToast }) {
+/* ── 학생 답안 실시간 보기 + 채점 ── */
+function EssayWatch({ studentNo, onClose, showToast, list, onGo }) {
   const [m, setM] = useState(null);
   const [error, setError] = useState('');
   const prev = useRef(null);
   const [changed, setChanged] = useState({});
+  const [grade, setGrade] = useState(null);       // {marks, manual, base, baseScore} — 처음 읽을 때 서버 값으로
+  const [saved, setSaved] = useState('');
+  const saveT = useRef(null);
   const now = useServerNow(m?.now);
 
   useEffect(() => {
     let alive = true;
     const load = () => adminEssayDetail(studentNo).then((d) => {
       if (!alive) return;
-      const a = d.essay?.answers || [];
-      if (prev.current) {
-        const ch = {};
-        a.forEach((v, i) => { if (v !== prev.current[i]) ch[i] = Date.now(); });
-        if (Object.keys(ch).length) setChanged((c) => ({ ...c, ...ch }));
+      const a = JSON.stringify(d.essay?.answers || []);
+      if (prev.current != null && prev.current !== a) {
+        const o = JSON.parse(prev.current), n = d.essay?.answers || [], ch = {};
+        n.forEach((v, i) => { if (JSON.stringify(v) !== JSON.stringify(o[i])) ch[i] = Date.now(); });
+        setChanged((c) => ({ ...c, ...ch }));
       }
       prev.current = a;
       setM(d); setError('');
+      setGrade((g) => g || { marks: d.score?.marks || {}, manual: d.score?.manual || {}, base: d.score?.base ?? null, baseScore: d.score?.baseScore ?? null });
     }).catch((e) => { if (alive) setError(e.message); });
     void load();
     const id = setInterval(load, MIRROR_FAST_MS);
-    return () => { alive = false; clearInterval(id); };
+    return () => { alive = false; clearInterval(id); clearTimeout(saveT.current); };
   }, [studentNo]);
 
   const s = m?.student, e = m?.essay;
-  let status = <span className="muted">아직 응시 준비를 안 눌렀어요</span>;
+  const qs = normQuestions(m?.exam?.questions);
+  const ans = e ? normAnswers(qs, e.answers) : null;
+  const rubric = m?.rubric || [];
+  const hasRubric = rubric.length > 0;
+  const blank = !ans || allBlank(qs, ans);
+  const base = grade?.base ?? blank;             // 미응시·백지 → 기본점수 (자동 환산 안 함)
+  const g = gradeOf(rubric, grade, ans);
+  const max = maxTotal(qs);
+
+  function update(next) {
+    setGrade(next);
+    setSaved('저장 중…');
+    clearTimeout(saveT.current);
+    saveT.current = setTimeout(async () => {
+      const r = gradeOf(rubric, next, ans);
+      const isBase = next.base ?? blank;
+      try {
+        await adminEssayGrade(studentNo, { marks: next.marks, manual: next.manual, base: next.base, baseScore: next.baseScore,
+          scores: isBase ? [] : r.scores, total: isBase ? next.baseScore : r.total });
+        setSaved('채점 저장됨');
+      } catch (er) { setSaved('저장 실패'); showToast(er.message); }
+    }, 500);
+  }
+  const setMark = (qi, key, v) => update({ ...grade, marks: { ...grade.marks, [qi]: { ...(grade.marks[qi] || {}), [key]: v } } });
+  const setManual = (qi, v) => { const manual = { ...grade.manual }; if (v === '') delete manual[qi]; else manual[qi] = Number(v); update({ ...grade, manual }); };
+
+  let status = <span className="muted">아직 응시 준비를 안 눌렀어요 (미응시)</span>;
   if (e?.status === '제출') status = <>✅ 제출함 {e.submittedAt ? hm(e.submittedAt) : ''}</>;
   else if (e?.awaySince) status = <b className="n">🚪 나가 있음 {secTxt(Math.max(0, Math.round((now - Date.parse(e.awaySince)) / 1000)))}째</b>;
   else if (e && m.phase === 'wait') status = <>✋ 준비됨 · 시작 기다리는 중</>;
@@ -257,26 +311,93 @@ function EssayWatch({ studentNo, onClose, showToast }) {
   async function unsubmit() {
     try { await adminEssayUnsubmit(studentNo); showToast('제출을 풀었어요. 학생 화면에서 5초 안에 다시 쓸 수 있어요'); } catch (er) { showToast(er.message); }
   }
-  const qs = m?.exam?.questions || [];
+  const idx = list.indexOf(studentNo);
   return (
-    <div className="preview-bg" role="dialog" aria-modal="true" aria-label="학생 답안 실시간 보기">
+    <div className="preview-bg" role="dialog" aria-modal="true" aria-label="학생 답안 보기·채점">
       <div className="preview-bar">
         <b>{s ? `${clsLabel(s.className)} ${s.number}번 ${s.name}` : '학생 답안'}</b>
         <span id="essayWatchState">{status}</span>
+        {hasRubric && grade && (
+          <b id="essayTotal" className="essay-total">{base ? `기본점수${grade.baseScore != null ? ` ${grade.baseScore}점` : ''}` : `합계 ${g.total ?? '–'} / ${max}점`}</b>
+        )}
+        {saved && <span style={{ flex: 'none', fontSize: 12 }} id="gradeSaved">{saved}</span>}
         {e?.status === '제출' && m.phase === 'run' && <button className="btn btn-outline btn-sm" type="button" id="essayUnsubmit" onClick={unsubmit}>제출 풀기</button>}
+        <button className="btn btn-outline btn-sm" type="button" id="essayPrev" disabled={idx <= 0} onClick={() => onGo(list[idx - 1])}>← 앞 학생</button>
+        <button className="btn btn-outline btn-sm" type="button" id="essayNext" disabled={idx < 0 || idx >= list.length - 1} onClick={() => onGo(list[idx + 1])}>다음 학생 →</button>
         <button className="btn btn-outline btn-sm" type="button" onClick={onClose} id="essayWatchClose">닫기</button>
       </div>
       <div className="mirror-wrap essay-watch">
         {error && <div className="msg msg-error">{error}</div>}
         {!m && !error && <div className="card">불러오는 중…</div>}
+        {m && hasRubric && grade && (
+          <div className={`card essay-base ${base ? 'on' : ''}`} id="essayBase">
+            <label className="row" style={{ gap: 8 }}>
+              <input type="checkbox" id="baseChk" checked={base} onChange={(ev) => update({ ...grade, base: ev.target.checked })} />
+              <b>미응시·백지 → 기본점수</b>
+              <span className="muted" style={{ fontSize: 13 }}>{blank ? (ans ? '(백지예요)' : '(미응시예요)') : ''} 자동 환산하지 않고 "기본점수"로 표시해요.</span>
+            </label>
+            {base && (
+              <label className="row" style={{ gap: 8, marginTop: 8 }}>평가계획서 규정에 따른 점수
+                <input className="inp" style={{ width: 90 }} type="number" min="0" max={max} step="0.5" id="baseScore" value={grade.baseScore ?? ''}
+                  onChange={(ev) => update({ ...grade, baseScore: ev.target.value === '' ? null : Number(ev.target.value) })} /> 점 <span className="muted" style={{ fontSize: 13 }}>(비워 두면 "기본점수"라고만 표시)</span>
+              </label>
+            )}
+          </div>
+        )}
         {m && qs.map((q, i) => {
-          const a = e?.answers?.[i] || '';
+          const a = ans?.[i];
           const hot = changed[i] && Date.now() - changed[i] < 2500;
+          const rq = rubric[i];
+          const vals = rq ? markValues(rq, grade?.marks?.[i], a) : {};
           return (
-            <div className={`card essay-q ${e?.cur === i && e?.status !== '제출' ? 'cur' : ''}`} key={i}>
-              <h3>{i + 1}번 <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>글자 수 {a.length}{q.max > 0 ? ` / ${q.max}` : ''}</span></h3>
-              <p className="essay-text muted">{q.q}</p>
-              <div className={`essay-answer ${hot ? 'hot' : ''}`} data-watch={i}>{a || <span className="muted">(아직 안 씀)</span>}</div>
+            <div className={`card essay-q ${e?.cur === i && e?.status !== '제출' ? 'cur' : ''}`} key={i} data-wq={i}>
+              <h3>{q.title || `${i + 1}번`} <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>글자 수 {a ? qChars(q, a) : 0}</span></h3>
+              <details className="essay-details"><summary>문제 보기</summary><QuestionBody q={q} /></details>
+              <div className={`essay-answers ${hot ? 'hot' : ''}`}>
+                {q.parts.map((p) => {
+                  const v = a?.[p.key];
+                  const txt = p.type === 'pick' ? (v && v.some((x) => x != null) ? pickText(p, v) : '') : String(v ?? '');
+                  return (
+                    <div className="essay-ans-part" key={p.key}>
+                      {p.label && <div className="essay-part-label">{p.label}</div>}
+                      <div className="essay-answer" data-watch={`${i}-${p.key}`}>{txt || <span className="muted">(안 씀)</span>}</div>
+                    </div>
+                  );
+                })}
+              </div>
+              {rq && grade && !base && (
+                <div className="essay-grade" data-grade={i}>
+                  <details className="essay-details"><summary>정답·예시 답안·채점 메모 (선생님만 보여요)</summary>
+                    {rq.answer && <p><b>정답:</b> {rq.answer}</p>}
+                    {rq.example && <p className="essay-text"><b>예시 답안</b>{'\n'}{rq.example}</p>}
+                    {rq.rule && <p><b>환산:</b> {rq.rule}</p>}
+                    {rq.memo?.length > 0 && <ul>{rq.memo.map((x, k) => <li key={k}>{x}</li>)}</ul>}
+                  </details>
+                  {rq.checks.map((c) => {
+                    const isAuto = c.auto && grade.marks?.[i]?.[c.key] == null;
+                    return (
+                      <div className="essay-check" key={c.key}>
+                        <div className="essay-check-text"><b>{c.label}</b>{isAuto ? <span className="pill ing" style={{ marginLeft: 6 }}>자동 판정</span> : null}<div className="muted">{c.desc}</div></div>
+                        <div className="seg-btns">
+                          {c.options.map((o) => (
+                            <button key={o.v} type="button" data-mark={`${i}-${c.key}-${o.v}`} className={`chip ${vals[c.key] === o.v ? 'on' : ''}`} onClick={() => setMark(i, c.key, o.v)}>{o.label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="essay-score row between">
+                    <span data-auto={i}>자동 환산: <b>{g.autos[i] != null ? `${g.autos[i]}점` : rq.checks.some((c) => vals[c.key] == null) ? '확인 칸을 모두 눌러 주세요' : '환산표에 없는 조합 → 직접 골라 주세요'}</b></span>
+                    <label className="row" style={{ gap: 6 }}>직접 고르기
+                      <select className="inp" style={{ width: 110 }} data-manual={i} value={grade.manual?.[i] ?? ''} onChange={(ev) => setManual(i, ev.target.value)}>
+                        <option value="">자동</option>
+                        {(rq.scoring?.scores || []).map((x) => <option key={x} value={x}>{x}점</option>)}
+                      </select>
+                      <b className="essay-qscore" data-qscore={i}>{g.scores[i] != null ? `${g.scores[i]}` : '–'} / {q.points}점</b>
+                    </label>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}

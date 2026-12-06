@@ -1134,7 +1134,6 @@ $$;
 grant execute on function admin_set_focus(text, boolean) to anon, authenticated;
 
 
-
 -- ══ 논술형 평가 (2026-12-06) ══
 -- 로그인 뒤 '체력 프로그램 구성 / 논술형 평가' 중 고름. 학생이 '응시 준비'를 누르면 선생님 화면에 준비됨으로 뜨고,
 -- 선생님이 반별로 '시작'을 눌러야 시험지가 보인다. 붙여넣기 차단·이탈 기록·집중 모드·실시간 보기는 설계도와 같은 방식.
@@ -1169,9 +1168,36 @@ create table if not exists essays (
   away_since timestamptz,
   updated_at timestamptz not null default now()
 );
+-- 2026-12-06 (2): 문항을 여러 칸으로 (questions[i] = {title, points, blocks:[…], parts:[{key, label, type: short|text|pick, …}]}),
+-- 답안도 문항마다 {칸: 글 | [고른 번호…]}. 예전 모양({q, max} / 글 하나)도 그대로 받음.
+-- rubric = 정답·예시 답안·채점 기준 (선생님 화면에만 내려 줌. 학생용 함수는 이 칸을 읽지 않는다)
+alter table essay_exam add column if not exists rubric jsonb not null default '[]';
+-- 채점: marks {문항번호: {확인칸: 값}}, manual {문항번호: 직접 고른 점수}, scores [문항별 점수], base = 미응시·백지(기본점수)
+create table if not exists essay_scores (
+  student_no text primary key references roster(student_no) on delete cascade on update cascade,
+  marks jsonb not null default '{}',
+  manual jsonb not null default '{}',
+  scores jsonb not null default '[]',
+  total numeric,
+  base boolean,
+  base_score numeric,
+  updated_at timestamptz not null default now()
+);
+alter table essay_scores enable row level security;
 alter table essay_exam enable row level security;
 alter table essay_class enable row level security;
 alter table essays enable row level security;
+
+-- 문항별 글자 수 [n, n, …] (고르기 칸은 세지 않음)
+create or replace function essay_chars(a jsonb) returns jsonb
+language sql immutable as $$
+  select coalesce(jsonb_agg(
+    case jsonb_typeof(q)
+      when 'string' then length(q #>> '{}')
+      when 'object' then (select coalesce(sum(length(v.value #>> '{}')), 0) from jsonb_each(q) v where jsonb_typeof(v.value) = 'string')
+      else 0 end order by ord), '[]'::jsonb)
+  from jsonb_array_elements(case when jsonb_typeof(a) = 'array' then a else '[]'::jsonb end) with ordinality as t(q, ord)
+$$;
 
 -- 반의 지금 단계: wait(시작 전) | run(진행 중) | end(끝남)
 create or replace function essay_phase(p_class text) returns text
@@ -1312,7 +1338,7 @@ begin
     title = coalesce(nullif(btrim(left(p_exam ->> 'title', 100)), ''), '논술형 평가'),
     intro = coalesce(left(p_exam ->> 'intro', 4000), ''),
     minutes = greatest(0, least(600, coalesce(try_num(p_exam ->> 'minutes'), 0)))::int,
-    questions = v_q, updated_at = now()
+    questions = case when p_exam ? 'questions' then v_q else questions end, updated_at = now()
   where id = 1;
   return admin_essay_get();
 end;
@@ -1350,6 +1376,7 @@ begin
     where class_name = p_class and started_at is not null;
   elsif p_action = 'reset' then
     delete from essays where student_no in (select student_no from roster where class_name = p_class);
+    delete from essay_scores where student_no in (select student_no from roster where class_name = p_class);
     delete from essay_class where class_name = p_class;
   else
     raise exception '알 수 없는 동작이에요';
@@ -1378,11 +1405,13 @@ begin
         'studentNo', r.student_no, 'number', r.number, 'name', r.name,
         'ready', e.student_no is not null, 'readyAt', e.ready_at, 'status', e.status, 'submittedAt', e.submitted_at,
         'cur', e.cur, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since,
-        'chars', coalesce((select jsonb_agg(length(v) order by ord) from jsonb_array_elements_text(e.answers) with ordinality as a(v, ord)), '[]'::jsonb),
+        'chars', essay_chars(e.answers),
+        'score', case when sc.student_no is null then null else jsonb_build_object('total', sc.total, 'base', sc.base, 'baseScore', sc.base_score, 'scores', sc.scores) end,
         'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0)
       ) order by r.number, r.student_no)
       from roster r
       left join essays e on e.student_no = r.student_no
+      left join essay_scores sc on sc.student_no = r.student_no
       left join (
         select student_no,
           count(*) filter (where kind = '이탈') as leaves,
@@ -1413,6 +1442,9 @@ begin
     'now', now(), 'phase', essay_phase(r.class_name),
     'student', jsonb_build_object('studentNo', r.student_no, 'name', r.name, 'className', r.class_name, 'number', r.number),
     'exam', (select jsonb_build_object('title', title, 'intro', intro, 'questions', questions, 'minutes', minutes) from essay_exam where id = 1),
+    'rubric', (select rubric from essay_exam where id = 1),
+    'score', (select jsonb_build_object('marks', marks, 'manual', manual, 'scores', scores, 'total', total, 'base', base, 'baseScore', base_score)
+              from essay_scores where student_no = r.student_no),
     'essay', case when e.student_no is null then null else jsonb_build_object('answers', e.answers, 'cur', e.cur, 'status', e.status,
       'readyAt', e.ready_at, 'submittedAt', e.submitted_at, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since) end,
     'logs', coalesce((select jsonb_agg(jsonb_build_object('kind', kind, 'at', started_at, 'seconds', seconds, 'field', field, 'delta', delta) order by started_at)
@@ -1432,6 +1464,23 @@ end;
 $$;
 grant execute on function admin_essay_unsubmit(text) to anon, authenticated;
 
+-- 선생님: 채점 저장. p_grade = {marks, manual, scores, total, base, baseScore} (환산은 화면에서 — src/lib/essay.js)
+create or replace function admin_essay_grade(p_student_no text, p_grade jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  if not exists (select 1 from roster where student_no = p_student_no) then raise exception '명렬표에 없는 학번이에요'; end if;
+  if length(p_grade::text) > 20000 then raise exception '채점 내용이 너무 길어요'; end if;
+  insert into essay_scores (student_no, marks, manual, scores, total, base, base_score, updated_at)
+  values (p_student_no, coalesce(p_grade -> 'marks', '{}'), coalesce(p_grade -> 'manual', '{}'), coalesce(p_grade -> 'scores', '[]'),
+    try_num(p_grade ->> 'total'), (p_grade ->> 'base')::boolean, try_num(p_grade ->> 'baseScore'), now())
+  on conflict (student_no) do update set marks = excluded.marks, manual = excluded.manual, scores = excluded.scores,
+    total = excluded.total, base = excluded.base, base_score = excluded.base_score, updated_at = now();
+  return jsonb_build_object('ok', true);
+end;
+$$;
+grant execute on function admin_essay_grade(text, jsonb) to anon, authenticated;
+
 -- 선생님: 답안 내려받기 (p_class 가 없으면 전체)
 create or replace function admin_essay_export(p_class text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -1441,8 +1490,10 @@ begin
     'exam', (select jsonb_build_object('title', title, 'questions', questions) from essay_exam where id = 1),
     'rows', coalesce((
       select jsonb_agg(jsonb_build_object('studentNo', r.student_no, 'className', r.class_name, 'number', r.number, 'name', r.name,
-        'status', e.status, 'submittedAt', e.submitted_at, 'answers', e.answers) order by r.class_name, r.number, r.student_no)
-      from roster r join essays e on e.student_no = r.student_no
+        'status', e.status, 'submittedAt', e.submitted_at, 'answers', e.answers,
+        'score', case when sc.student_no is null then null else jsonb_build_object('total', sc.total, 'base', sc.base, 'baseScore', sc.base_score, 'scores', sc.scores) end
+      ) order by r.class_name, r.number, r.student_no)
+      from roster r left join essays e on e.student_no = r.student_no left join essay_scores sc on sc.student_no = r.student_no
       where p_class is null or r.class_name = p_class), '[]'::jsonb));
 end;
 $$;

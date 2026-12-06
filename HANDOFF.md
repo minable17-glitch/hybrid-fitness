@@ -179,7 +179,12 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - DB: `essay_exam`(1줄) · `essay_class`(반별 started_at/ends_at/ended_at) · `essays`(학생 답안). RPC: `essay_state/ready/save/submit`, `admin_essay_get/set/control/live/detail/unsubmit/export`.
   시험지는 서버가 **시작 뒤에만** 내려 줌. '다시 열기'는 끝날 때 자동 제출된 답만 풀어 줌.
 - `admin_overview` 의 이탈·의심 입력 집계에서 논술 기록(note/field 가 '논술'로 시작)은 뺌. 델타 SQL: 「논술평가.sql」.
-- 채점 기능은 아직 없음(답안은 xlsx 로 내려받아 채점).
+- **여러 칸 문항 + 채점 (2026-12-06, 교사 전달사항 「운동, 나와 우리의 삶에 처방하기」 20점·45분)**
+  - 문항 = `{title, points, blocks, parts}` (blocks: p/quote/table/box/cond, parts: short/text/pick). 답안 = 문항마다 `{칸: 글 | [고른 번호]}`. 예전 `{q,max}`·글 하나 모양도 `src/lib/essay.js` 가 받아 줌.
+  - 문제·정답·예시 답안·채점 기준 글은 **저장소에 넣지 않음** → SQL(「논술평가_전체.sql」 끝부분 `update essay_exam …`)로 DB 에 넣음. `rubric` 열은 선생님 함수(`admin_essay_detail`)만 내려 줌.
+  - 채점: 학생 답안 화면에서 확인 칸 버튼 → `autoScore`(count/sum/pair 환산표) → 문항 점수·합계. 1번 ② 처방 조합은 고른 값으로 자동 판정(눌러서 바꿀 수 있음). 환산표에 없는 조합은 '직접 고르기'.
+  - 미응시·백지는 자동 환산 안 함 → "기본점수" 표시(점수 칸에 교사가 규정대로 넣으면 그 점수). 저장은 `essay_scores`, `admin_essay_grade`.
+  - 여러 칸 시험지일 때 화면의 시험지 편집은 제목·시간·유의 사항만.
 
 ## 6. 설계도 화면 보안 (PRD)
 
