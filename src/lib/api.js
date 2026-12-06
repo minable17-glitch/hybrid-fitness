@@ -149,3 +149,4 @@ export const adminEssayDetail = (studentNo) => rpc('admin_essay_detail', { p_stu
 export const adminEssayUnsubmit = (studentNo) => rpc('admin_essay_unsubmit', { p_student_no: studentNo });
 export const adminEssayExport = (cls = null) => rpc('admin_essay_export', { p_class: cls });
 export const adminEssayGrade = (studentNo, grade) => rpc('admin_essay_grade', { p_student_no: studentNo, p_grade: grade });
+export const adminEssayWall = (cls) => rpc('admin_essay_wall', { p_class: cls });

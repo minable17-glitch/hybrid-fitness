@@ -568,3 +568,25 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .demo-hot { box-shadow: 0 0 0 4px rgba(255, 140, 50, 0.45); animation: demoPulse 1.6s ease-in-out infinite; }
 @keyframes demoPulse { 50% { box-shadow: 0 0 0 8px rgba(255, 140, 50, 0.15); } }
 .lined-hint { font-size: 13px; color: var(--info); background: var(--info-soft); border-radius: 8px; padding: 6px 10px; margin: 6px 0 4px; }
+/* 논술평가: 한 반 전체 화면 */
+.wall-scroll { flex: 1; overflow-y: auto; padding: 10px; }
+select.inp.wall-sel { width: auto; flex: none; min-height: 32px; padding: 4px 8px; font-size: 13px; }
+.wall-grid { display: grid; gap: 8px; }
+.wall-tile { display: flex; flex-direction: column; text-align: left; background: #fff; border: 2px solid var(--border-color); border-radius: 10px; padding: 0; cursor: pointer; font: inherit; color: inherit; min-width: 0; overflow: hidden; transition: background 0.6s; }
+.wall-tile:hover { border-color: var(--primary); }
+.wall-head { display: flex; justify-content: space-between; gap: 6px; padding: 6px 8px; background: var(--primary-soft); font-size: 1.05em; }
+.wall-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wall-state { white-space: nowrap; font-weight: 700; }
+.wall-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 3px 8px; font-size: 0.85em; color: var(--body-muted); border-bottom: 1px solid var(--border-color); }
+.wall-meta .warn { color: #b44a0c; font-weight: 700; }
+.wall-body { height: 13em; overflow-y: auto; padding: 6px 8px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; }
+.wall-ans { margin-bottom: 6px; }
+.wall-ans i { font-style: normal; font-weight: 800; color: var(--body-muted); margin-right: 4px; }
+.wall-ans.cur i { color: var(--accent); }
+.wall-tile.away { border-color: var(--danger); }
+.wall-tile.away .wall-head { background: var(--danger-soft); color: var(--danger); }
+.wall-tile.stale .wall-head { background: #eee; }
+.wall-tile.done .wall-head { background: #dff3ea; }
+.wall-tile.none { opacity: 0.55; }
+.wall-tile.hot { background: #fffbe6; }
+#essayWall .preview-bar span { flex: 1 1 240px; }

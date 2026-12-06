@@ -1498,3 +1498,41 @@ begin
 end;
 $$;
 grant execute on function admin_essay_export(text) to anon, authenticated;
+
+-- 선생님: 한 반 학생 전부의 답안을 한 번에 (전체 화면 보기 — 3초마다 읽음)
+create or replace function admin_essay_wall(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c essay_class%rowtype;
+  t0 timestamptz;
+begin
+  perform assert_teacher();
+  select * into c from essay_class where class_name = p_class;
+  t0 := coalesce(c.started_at, now());
+  return jsonb_build_object(
+    'now', now(), 'phase', essay_phase(p_class), 'endsAt', essay_end_at(p_class),
+    'questions', (select questions from essay_exam where id = 1),
+    'students', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'studentNo', r.student_no, 'number', r.number, 'name', r.name,
+        'ready', e.student_no is not null, 'status', e.status, 'submittedAt', e.submitted_at,
+        'cur', e.cur, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since,
+        'answers', e.answers,
+        'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0)
+      ) order by r.number, r.student_no)
+      from roster r
+      left join essays e on e.student_no = r.student_no
+      left join (
+        select student_no,
+          count(*) filter (where kind = '이탈') as leaves,
+          coalesce(sum(seconds) filter (where kind = '이탈'), 0) as leave_sec,
+          count(*) filter (where kind = '의심 입력') as sus
+        from activity_logs
+        where started_at >= t0 - interval '5 seconds' and (note like '논술%' or field like '논술%')
+        group by student_no
+      ) l on l.student_no = r.student_no
+      where r.class_name = p_class
+    ), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_essay_wall(text) to anon, authenticated;

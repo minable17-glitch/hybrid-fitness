@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport, adminEssayGrade } from '../lib/api';
+import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport, adminEssayGrade, adminEssayWall } from '../lib/api';
 import { partLabel, normQuestions, normAnswers, allBlank, pickText, qChars, markValues, gradeOf, maxTotal } from '../lib/essay';
 import { QuestionBody } from './EssayParts';
 import EssayDemo from './EssayDemo';
@@ -122,6 +122,7 @@ export default function AdminEssay({ cls }) {
   const [confirm, setConfirm] = useState(null);
   const [demo, setDemo] = useState(false);
   const [paper, setPaper] = useState(null);
+  const [wall, setWall] = useState(false);
   const [toast, showToast] = useToast();
   const now = useServerNow(data?.now);
 
@@ -201,6 +202,7 @@ export default function AdminEssay({ cls }) {
               <button className="btn btn-danger" type="button" id="essayEnd" onClick={() => setConfirm('end')}>■ 끝내기</button>
             </>}
             {phase === 'end' && <button className="btn btn-outline btn-sm" type="button" id="essayReopen" onClick={() => control('reopen')}>다시 열기</button>}
+            <button className="btn btn-primary btn-sm" type="button" id="essayWallBtn" onClick={() => setWall(true)}>🖥 반 전체 화면 보기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayPaper" disabled={!data.questions}
               onClick={() => adminEssayGet().then((r) => setPaper(r.exam)).catch((e) => showToast(e.message))}>📄 시험지 미리보기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayDemo" onClick={() => setDemo(true)}>🎬 학생 화면 미리보기</button>
@@ -218,6 +220,7 @@ export default function AdminEssay({ cls }) {
         {sorted.map(row)}
         {!st.length && <p className="muted">이 반에 학생이 없어요</p>}
       </div>
+      {wall && <EssayWall cls={cls} onClose={() => setWall(false)} onOpen={setWatch} />}
       {paper && <EssayDemo paper={paper} minutes={paper.minutes} onClose={() => setPaper(null)} />}
       {demo && <EssayDemo title={data.title} minutes={data.minutes} onClose={() => setDemo(false)} />}
       {watch && <EssayWatch key={watch} studentNo={watch} onClose={() => setWatch(null)} showToast={showToast}
@@ -419,6 +422,115 @@ function EssayWatch({ studentNo, onClose, showToast, list, onGo }) {
                 </span>
               ))}
             </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── 한 반 전체 화면 보기 (2026-12-06): 학생마다 한 칸, 지금 쓰는 답이 3초마다 바뀜 ── */
+const ansText = (q, a) => q.parts.map((p) => (p.type === 'pick' ? (a?.[p.key]?.some((x) => x != null) ? pickText(p, a[p.key]) : '') : String(a?.[p.key] ?? ''))).filter(Boolean).join('\n');
+const WALL_ORDER = { away: 0, stale: 1, write: 2, ready: 3, done: 4, none: 5 };
+
+function EssayWall({ cls, onClose, onOpen }) {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [cols, setCols] = useState(() => { try { return Number(localStorage.getItem('hf_wall_cols')) || 4; } catch { return 4; } });
+  const [mode, setMode] = useState('cur');      // cur 지금 쓰는 문항 | all 모든 문항
+  const [sort, setSort] = useState('number');   // number 번호순 | state 상태순(나가 있음 먼저)
+  const [font, setFont] = useState(13);
+  const prev = useRef({});
+  const hot = useRef({});
+  const bodies = useRef({});
+  const now = useServerNow(d?.now);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => adminEssayWall(cls).then((r) => {
+      if (!alive) return;
+      r.students.forEach((x) => {
+        const sig = JSON.stringify(x.answers || null);
+        if (prev.current[x.studentNo] !== undefined && prev.current[x.studentNo] !== sig) hot.current[x.studentNo] = Date.now();
+        prev.current[x.studentNo] = sig;
+      });
+      setD(r); setError('');
+    }).catch((e) => { if (alive) setError(e.message); });
+    void load();
+    const id = setInterval(() => { if (!document.hidden) void load(); }, LIVE_POLL_MS);
+    return () => { alive = false; clearInterval(id); };
+  }, [cls]);
+  useEffect(() => { try { localStorage.setItem('hf_wall_cols', String(cols)); } catch { /* 무시 */ } }, [cols]);
+  // 지금 쓰는 문항 보기에서는 칸 맨 아래(방금 쓴 곳)를 보여 줌
+  useEffect(() => {
+    if (mode !== 'cur') return;
+    Object.values(bodies.current).forEach((el) => { if (el) el.scrollTop = el.scrollHeight; });
+  });
+
+  const qs = normQuestions(d?.questions);
+  const phase = d && d.endsAt && d.phase === 'run' && now >= Date.parse(d.endsAt) ? 'end' : d?.phase;
+  const list = (d?.students || []).map((x) => ({ ...x, state: stateOf(x, now, phase), ans: x.answers ? normAnswers(qs, x.answers) : null }));
+  if (sort === 'state') list.sort((a, b) => WALL_ORDER[a.state] - WALL_ORDER[b.state] || (a.number ?? 0) - (b.number ?? 0));
+  const cnt = (k) => list.filter((x) => x.state === k).length;
+  const left = phase === 'run' && d?.endsAt ? Math.max(0, Math.round((Date.parse(d.endsAt) - now) / 1000)) : null;
+
+  return (
+    <div className="preview-bg" role="dialog" aria-modal="true" aria-label="한 반 전체 화면 보기" id="essayWall">
+      <div className="preview-bar">
+        <b>🖥 {clsLabel(cls)} 전체 화면</b>
+        <span id="wallCount">쓰는 중 {cnt('write')} · 🚪 나가 있음 {cnt('away')} · 📴 소식 없음 {cnt('stale')} · ✅ 제출 {cnt('done')} · 준비 {cnt('ready')} · 안 들어옴 {cnt('none')}
+          {left != null ? ` · 남은 시간 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</span>
+        <select className="inp wall-sel" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="보기">
+          <option value="cur">지금 쓰는 문항</option><option value="all">모든 문항</option>
+        </select>
+        <select className="inp wall-sel" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="정렬">
+          <option value="number">번호순</option><option value="state">나가 있음 먼저</option>
+        </select>
+        <select className="inp wall-sel" value={cols} onChange={(e) => setCols(Number(e.target.value))} aria-label="한 줄에 몇 명" id="wallCols">
+          {[2, 3, 4, 5, 6, 8].map((n) => <option key={n} value={n}>한 줄 {n}명</option>)}
+        </select>
+        <button className="btn btn-outline btn-sm" type="button" onClick={() => setFont((f) => Math.max(10, f - 1))} aria-label="글자 작게">가−</button>
+        <button className="btn btn-outline btn-sm" type="button" onClick={() => setFont((f) => Math.min(20, f + 1))} aria-label="글자 크게">가+</button>
+        <button className="btn btn-outline btn-sm" type="button" onClick={onClose} id="wallClose">닫기</button>
+      </div>
+      <div className="wall-scroll">
+        {error && <div className="msg msg-error">{/admin_essay_wall|function|schema cache/i.test(error) ? '전체 화면용 SQL(「논술평가_전체화면.sql」)을 아직 안 돌린 것 같아요.' : error}</div>}
+        {!d && !error && <div className="card">불러오는 중…</div>}
+        {d && (
+          <div className="wall-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, fontSize: font }}>
+            {list.map((x) => {
+              const isHot = hot.current[x.studentNo] && Date.now() - hot.current[x.studentNo] < 3500;
+              const total = x.ans ? qs.reduce((n, q, i) => n + qChars(q, x.ans[i]), 0) : 0;
+              const shown = mode === 'cur' ? [x.cur ?? 0] : qs.map((_, i) => i);
+              return (
+                <button type="button" key={x.studentNo} className={`wall-tile ${x.state} ${isHot ? 'hot' : ''}`} data-wall={x.studentNo} data-state={x.state} onClick={() => onOpen(x.studentNo)}>
+                  <div className="wall-head">
+                    <b>{x.number} {x.name}</b>
+                    <span className="wall-state">
+                      {x.state === 'write' && <>✍️ {x.cur != null ? `${x.cur + 1}번` : ''}</>}
+                      {x.state === 'away' && <>🚪 {secTxt(Math.max(0, Math.round((now - Date.parse(x.awaySince)) / 1000)))}째</>}
+                      {x.state === 'stale' && <>📴 소식 없음</>}
+                      {x.state === 'done' && <>✅ 제출</>}
+                      {x.state === 'ready' && <>✋ 준비</>}
+                      {x.state === 'none' && <>안 들어옴</>}
+                    </span>
+                  </div>
+                  <div className="wall-meta">
+                    <span>글자 {total}</span>
+                    {x.leaves > 0 && <span className="warn">🚪 이탈 {x.leaves}번 · {secTxt(x.leaveSec)}</span>}
+                    {x.sus > 0 && <span className="warn">⚠️ 의심 {x.sus}</span>}
+                  </div>
+                  <div className="wall-body" ref={(el) => { bodies.current[x.studentNo] = el; }}>
+                    {!x.ans && <span className="muted">{x.ready ? '' : '아직 응시 준비를 안 했어요'}</span>}
+                    {x.ans && qs.length > 0 && shown.map((i) => qs[i] && (
+                      <div className={`wall-ans ${x.cur === i && x.state !== 'done' ? 'cur' : ''}`} key={i}>
+                        <i>{i + 1}번</i>{ansText(qs[i], x.ans[i]) || <span className="muted"> (아직 안 씀)</span>}
+                      </div>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
