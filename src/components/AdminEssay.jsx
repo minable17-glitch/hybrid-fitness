@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport, adminEssayGrade } from '../lib/api';
 import { partLabel, normQuestions, normAnswers, allBlank, pickText, qChars, markValues, gradeOf, maxTotal } from '../lib/essay';
 import { QuestionBody } from './EssayParts';
+import EssayDemo from './EssayDemo';
 import { clsLabel } from '../lib/design';
 import { LIVE_POLL_MS, LIVE_STALE_SEC, MIRROR_FAST_MS } from '../lib/mirror';
 import { Modal, useToast } from './ui';
@@ -119,6 +120,8 @@ export default function AdminEssay({ cls }) {
   const [error, setError] = useState('');
   const [watch, setWatch] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [demo, setDemo] = useState(false);
+  const [paper, setPaper] = useState(null);
   const [toast, showToast] = useToast();
   const now = useServerNow(data?.now);
 
@@ -198,6 +201,9 @@ export default function AdminEssay({ cls }) {
               <button className="btn btn-danger" type="button" id="essayEnd" onClick={() => setConfirm('end')}>■ 끝내기</button>
             </>}
             {phase === 'end' && <button className="btn btn-outline btn-sm" type="button" id="essayReopen" onClick={() => control('reopen')}>다시 열기</button>}
+            <button className="btn btn-outline btn-sm" type="button" id="essayPaper" disabled={!data.questions}
+              onClick={() => adminEssayGet().then((r) => setPaper(r.exam)).catch((e) => showToast(e.message))}>📄 시험지 미리보기</button>
+            <button className="btn btn-outline btn-sm" type="button" id="essayDemo" onClick={() => setDemo(true)}>🎬 학생 화면 미리보기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayExport" onClick={() => exportAnswers(cls, showToast)}>답안 내려받기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayReset" onClick={() => setConfirm('reset')}>처음으로 되돌리기</button>
           </div>
@@ -212,6 +218,8 @@ export default function AdminEssay({ cls }) {
         {sorted.map(row)}
         {!st.length && <p className="muted">이 반에 학생이 없어요</p>}
       </div>
+      {paper && <EssayDemo paper={paper} minutes={paper.minutes} onClose={() => setPaper(null)} />}
+      {demo && <EssayDemo title={data.title} minutes={data.minutes} onClose={() => setDemo(false)} />}
       {watch && <EssayWatch key={watch} studentNo={watch} onClose={() => setWatch(null)} showToast={showToast}
         list={[...st].sort((a, b) => (a.number ?? 0) - (b.number ?? 0)).map((x) => x.studentNo)} onGo={setWatch} />}
       {confirm === 'start' && (

@@ -558,3 +558,12 @@ ol.tl li.tl-run { color: #9a4210; font-weight: 700; }
 .essay-q .essay-part textarea.lined:focus { box-shadow: none; outline: 2px solid var(--primary-soft); }
 .essay-q .essay-part textarea.lined:disabled { background-color: #fafafa; }
 .essay-q .essay-part textarea.lined.bad { outline: 2px solid var(--danger); }
+/* 학생 화면 미리보기 (설명용) */
+.demo-steps { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 16px; background: #26322e; }
+.demo-steps .chip { font-size: 13px; padding: 5px 11px; background: transparent; color: #dfe9e5; border-color: #5d6e68; }
+.demo-steps .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.demo-say { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 16px; background: #fff7d6; font-size: 17px; line-height: 1.5; border-bottom: 1px solid #e8dca8; }
+.demo-nav { margin-left: auto; display: flex; gap: 6px; }
+.demo-stage { background: var(--bg); }
+.demo-hot { box-shadow: 0 0 0 4px rgba(255, 140, 50, 0.45); animation: demoPulse 1.6s ease-in-out infinite; }
+@keyframes demoPulse { 50% { box-shadow: 0 0 0 8px rgba(255, 140, 50, 0.15); } }
