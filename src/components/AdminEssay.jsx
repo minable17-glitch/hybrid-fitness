@@ -417,8 +417,9 @@ function EssayWatch({ studentNo, onClose, showToast, list, onGo }) {
             <h3>논술평가 중 기록</h3>
             <div className="chips">
               {m.logs.map((l, i) => (
-                <span key={i} className={`chip static ${l.kind === '이탈' && l.seconds <= 30 ? '' : 'warn'}`}>
+                <span key={i} className={`chip static ${l.kind === '이탈' && l.seconds <= 30 ? '' : 'warn'}`} data-logtext={l.text ? '' : undefined}>
                   {hms(l.at)} {l.kind === '이탈' ? `🚪 ${secTxt(l.seconds ?? 0)}` : `⚠️ ${l.field} +${l.delta}자`}
+                  {l.text && <span className="log-text" title={l.text}> “{l.text.length > 80 ? `${l.text.slice(0, 80)}…` : l.text}”</span>}
                 </span>
               ))}
             </div>

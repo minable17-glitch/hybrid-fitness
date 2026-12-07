@@ -143,13 +143,18 @@ export function useFocusTrap(on, onBlocked) {
  * 3글자 이상 한 번에 들어오면 막음 (추천 단어 누르기도 막힘 — 시험에선 필요 없음). 이모지는 한 글자로 셈.
  */
 export const BULK_CHARS = 3;
-export function insertedChars(prev, next) {
+/** 새로 들어온 글 (앞·뒤 같은 부분을 뺀 가운데) — 의심 입력 기록에 '무슨 글을 넣으려 했는지' 남김 (2026-12-07) */
+export function insertedText(prev, next) {
   const a = String(prev ?? ''); const b = String(next ?? '');
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
   let j = 0;
   while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-  const ins = b.slice(i, b.length - j);
+  return b.slice(i, b.length - j);
+}
+export const LOG_TEXT_MAX = 500;
+export function insertedChars(prev, next) {
+  const ins = insertedText(prev, next);
   if (!ins) return 0;
   try { return [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(ins)].length; } catch { return [...ins].length; }
 }

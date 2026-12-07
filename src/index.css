@@ -595,3 +595,7 @@ select.inp.wall-sel { width: auto; flex: none; min-height: 32px; padding: 4px 8p
 .update-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 300; display: flex; gap: 10px; align-items: center; background: #14342b; color: #fff; padding: 10px 14px; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 15px; max-width: calc(100% - 32px); flex-wrap: wrap; justify-content: center; }
 .build-tag { position: fixed; left: 6px; bottom: 4px; z-index: 5; font-size: 11px; color: #6b7d76; opacity: .7; pointer-events: none; }
 @media print { .build-tag, .update-bar { display: none; } }
+
+/* 의심 입력: 넣으려던 글 (2026-12-07) */
+.log-text { color: #8a3b12; white-space: pre-wrap; word-break: break-all; max-width: 360px; }
+.chip .log-text { font-weight: 400; }

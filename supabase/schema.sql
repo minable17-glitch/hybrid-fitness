@@ -111,6 +111,8 @@ create table if not exists activity_logs (
   created_at timestamptz not null default now()
 );
 create index if not exists idx_logs_student on activity_logs(student_no, started_at);
+-- 의심 입력: 그때 넣으려던 글 (2026-12-07)
+alter table activity_logs add column if not exists content text;
 
 -- 예전 버전의 동작 라이브러리 표(이제 안 씀)
 drop table if exists moves cascade;
@@ -691,7 +693,7 @@ end;
 $$;
 grant execute on function reopen_design() to anon, authenticated;
 
--- entries: [{type:'leave', start, end, note?} | {type:'paste', field, at, delta}]  (시각은 ms)
+-- entries: [{type:'leave', start, end, note?} | {type:'paste', field, at, delta, text?}]  (시각은 ms, text = 넣으려던 글)
 create or replace function log_activity(p_entries jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -706,8 +708,8 @@ begin
         greatest(0, round((try_num(e ->> 'end') - try_num(e ->> 'start')) / 1000))::int, left(e ->> 'note', 100));
       n := n + 1;
     elsif e ->> 'type' = 'paste' and try_num(e ->> 'at') is not null then
-      insert into activity_logs (student_no, kind, started_at, field, delta)
-      values (me.student_no, '의심 입력', to_timestamp(try_num(e ->> 'at') / 1000), left(e ->> 'field', 60), try_num(e ->> 'delta')::int);
+      insert into activity_logs (student_no, kind, started_at, field, delta, content)
+      values (me.student_no, '의심 입력', to_timestamp(try_num(e ->> 'at') / 1000), left(e ->> 'field', 60), try_num(e ->> 'delta')::int, left(e ->> 'text', 500));
       n := n + 1;
     end if;
   end loop;
@@ -776,7 +778,7 @@ begin
                from designs where student_no = r.student_no),
     'score', (select to_jsonb(s) - 'student_no' from scores s where student_no = r.student_no),
     'logs', coalesce((select jsonb_agg(jsonb_build_object('kind', kind, 'startedAt', started_at, 'endedAt', ended_at, 'seconds', seconds,
-               'field', field, 'delta', delta, 'note', note) order by started_at, id) from activity_logs where student_no = r.student_no), '[]'::jsonb),
+               'field', field, 'delta', delta, 'note', note, 'text', content) order by started_at, id) from activity_logs where student_no = r.student_no), '[]'::jsonb),
     'averages', averages_for(r.sex),
     'distributions', distributions_for(r.sex));
 end;
@@ -1447,7 +1449,7 @@ begin
               from essay_scores where student_no = r.student_no),
     'essay', case when e.student_no is null then null else jsonb_build_object('answers', e.answers, 'cur', e.cur, 'status', e.status,
       'readyAt', e.ready_at, 'submittedAt', e.submitted_at, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since) end,
-    'logs', coalesce((select jsonb_agg(jsonb_build_object('kind', kind, 'at', started_at, 'seconds', seconds, 'field', field, 'delta', delta) order by started_at)
+    'logs', coalesce((select jsonb_agg(jsonb_build_object('kind', kind, 'at', started_at, 'seconds', seconds, 'field', field, 'delta', delta, 'text', content) order by started_at)
       from activity_logs where student_no = r.student_no and (note like '논술%' or field like '논술%')), '[]'::jsonb));
 end;
 $$;

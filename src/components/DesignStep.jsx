@@ -11,7 +11,7 @@ import { appendLog } from '../lib/offlineQueue';
 import { mirrorPush } from '../lib/api';
 import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS } from '../lib/mirror';
 import { Modal } from './ui';
-import { useFocusTrap, insertedChars, BULK_CHARS, BULK_MSG } from '../lib/guard';
+import { useFocusTrap, insertedChars, insertedText, LOG_TEXT_MAX, BULK_CHARS, BULK_MSG } from '../lib/guard';
 
 const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'emomRep', 'work', 'rest', 'runM'];
 
@@ -105,7 +105,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     if (typeof value !== 'string') return false;
     const added = insertedChars(prev, value);
     if (added < BULK_CHARS) return false;
-    if (!preview) appendLog({ type: 'paste', field: `${field} (막음)`.slice(0, 60), at: Date.now(), delta: added });
+    if (!preview) appendLog({ type: 'paste', field: `${field} (막음)`.slice(0, 60), at: Date.now(), delta: added, text: insertedText(prev, value).slice(0, LOG_TEXT_MAX) });
     showToast(BULK_MSG);
     return true;
   }
@@ -119,7 +119,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     target[last] = NUM_FIELDS.includes(last) ? (value === '' ? '' : Number(value)) : value;
     if (label && typeof value === 'string' && !preview) {
       const delta = value.length - String(prev ?? '').length;
-      if (delta >= (settings.suspiciousChars || 20)) appendLog({ type: 'paste', field: label, at: Date.now(), delta });
+      if (delta >= (settings.suspiciousChars || 20)) appendLog({ type: 'paste', field: label, at: Date.now(), delta, text: insertedText(prev, value).slice(0, LOG_TEXT_MAX) });
     }
     onChange(next);
   }
@@ -149,7 +149,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     next.moves[i].muscle = joinMuscles(list);
     if (typeof value === 'string' && !preview) {
       const delta = value.length - String(prev ?? '').length;
-      if (delta >= (settings.suspiciousChars || 20)) appendLog({ type: 'paste', field: `동작 ${i + 1} 사용 근육`, at: Date.now(), delta });
+      if (delta >= (settings.suspiciousChars || 20)) appendLog({ type: 'paste', field: `동작 ${i + 1} 사용 근육`, at: Date.now(), delta, text: insertedText(prev, value).slice(0, LOG_TEXT_MAX) });
     }
     onChange(next);
   }

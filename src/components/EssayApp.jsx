@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { essayState, essayReady, essaySave, essaySubmit, essayBeacon } from '../lib/api';
 import { appendLog, setQueueStudent, flushAll } from '../lib/offlineQueue';
-import { useGuard, useNoPaste, useFocusTrap, awayKey, insertedChars, BULK_CHARS, BULK_MSG } from '../lib/guard';
+import { useGuard, useNoPaste, useFocusTrap, awayKey, insertedChars, insertedText, LOG_TEXT_MAX, BULK_CHARS, BULK_MSG } from '../lib/guard';
 import { clsLabel } from '../lib/design';
 import { Modal, useToast, useHeaderHeight } from './ui';
 import { normQuestions, normAnswers, blankParts, partLabel, growLined, LINED_HINT } from '../lib/essay';
@@ -134,12 +134,12 @@ export default function EssayApp({ student, onLogout, onHome }) {
       const prev = String(ansRef.current[i]?.[part.key] ?? '');
       const added = insertedChars(prev, value);
       if (added >= BULK_CHARS) {   // 한 번에 통째로 들어온 글은 받지 않음 (칸은 이전 글로 되돌아감)
-        appendLog({ type: 'paste', field: `논술 ${partLabel(questions[i], part, i)} (막음)`.slice(0, 60), at: Date.now(), delta: added });
+        appendLog({ type: 'paste', field: `논술 ${partLabel(questions[i], part, i)} (막음)`.slice(0, 60), at: Date.now(), delta: added, text: insertedText(prev, value).slice(0, LOG_TEXT_MAX) });
         showToast(BULK_MSG);
         return;
       }
       const delta = value.length - prev.length;
-      if (delta >= SUS_CHARS) appendLog({ type: 'paste', field: `논술 ${partLabel(questions[i], part, i)}`.slice(0, 60), at: Date.now(), delta });
+      if (delta >= SUS_CHARS) appendLog({ type: 'paste', field: `논술 ${partLabel(questions[i], part, i)}`.slice(0, 60), at: Date.now(), delta, text: insertedText(prev, value).slice(0, LOG_TEXT_MAX) });
     }
     const base = normAnswers(questions, ansRef.current);
     const next = base.map((a, k) => (k === i ? { ...a, [part.key]: value } : a));

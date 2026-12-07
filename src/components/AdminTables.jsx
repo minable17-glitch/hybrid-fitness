@@ -46,7 +46,7 @@ export function LogTable({ logs }) {
   const nth = logs.map((_, i) => logs.slice(0, i + 1).filter((l) => l.kind === '이탈').length);
   return (
     <div className="tbl-wrap"><table>
-      <thead><tr><th>구분</th><th>나간 시각</th><th>돌아온 시각</th><th className="c">머문 시간</th><th>입력란·메모</th><th className="c">늘어난 글자</th><th className="c">누적</th></tr></thead>
+      <thead><tr><th>구분</th><th>나간 시각</th><th>돌아온 시각</th><th className="c">머문 시간</th><th>입력란·메모</th><th className="c">늘어난 글자</th><th>넣으려던 글</th><th className="c">누적</th></tr></thead>
       <tbody>
         {logs.map((l, i) => {
           const leave = l.kind === '이탈';
@@ -55,7 +55,7 @@ export function LogTable({ logs }) {
               <td>{leave ? <span className="pill warn">이탈</span> : <span className="pill ing">의심 입력</span>}</td>
               <td>{fmtTime(l.startedAt)}</td><td>{leave ? fmtTime(l.endedAt) : ''}</td>
               <td className="c">{leave ? fmtSec(l.seconds) : ''}</td><td>{l.field || l.note || ''}</td>
-              <td className="c">{l.delta ?? ''}</td><td className="c">{leave ? `${nth[i]}회` : ''}</td>
+              <td className="c">{l.delta ?? ''}</td><td className="log-text" data-logtext>{l.text ? `“${l.text}”` : ''}</td><td className="c">{leave ? `${nth[i]}회` : ''}</td>
             </tr>
           );
         })}
