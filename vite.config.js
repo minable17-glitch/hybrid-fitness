@@ -2,11 +2,20 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// 배포 버전 표시 (한국 시간 '월-일 시:분') — 화면 구석에 보이고, version.json 으로 새 버전이 나왔는지 확인 (2026-12-07)
+const BUILD = new Date(Date.now() + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')
+const versionFile = () => ({
+  name: 'version-file',
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ v: BUILD }) }) },
+})
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: { __BUILD__: JSON.stringify(BUILD) },
   base: process.env.GH_PAGES ? '/hybrid-fitness/' : '/',
   plugins: [
     react(),
+    versionFile(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,

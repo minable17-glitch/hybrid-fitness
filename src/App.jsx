@@ -5,6 +5,7 @@ import StudentApp from './components/StudentApp';
 import EssayApp from './components/EssayApp';
 import ModeGate from './components/ModeGate';
 import AdminTab from './components/AdminTab';
+import UpdateBanner from './components/UpdateBanner';
 import { getSession, clearSession, getTeacherSession } from './lib/session';
 import { studentLogout } from './lib/api';
 import { startAutoFlush, flushAll, setQueueStudent } from './lib/offlineQueue';
@@ -15,6 +16,10 @@ startAutoFlush();
 const WORK_KEY = 'hybrid_work';
 
 export default function App() {
+  return <><Main /><UpdateBanner /></>;
+}
+
+function Main() {
   const [student, setStudent] = useState(() => getSession());
   // 'student' | 'admin' | null(=역할 선택). 주소에 ?teacher 를 붙이면 바로 교사 화면.
   const [mode, setMode] = useState(() => {
