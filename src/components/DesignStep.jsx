@@ -226,7 +226,11 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     setBusy(true);
     try {
       const res = await onSubmit();
-      if (res.code === 'INCOMPLETE') setDialog({ title: '아직 비어 있는 칸이 있어요', body: <ul>{res.errors.map((x) => <li key={x}>{x}</li>)}</ul> });
+      // 앱은 빈칸이 있어도 제출하는데, 서버(Supabase)가 예전 버전이면 거절함 → 선생님이 알 수 있게 (2026-12-07)
+      if (res.code === 'INCOMPLETE') setDialog({ title: '제출하지 못했어요 (서버 확인 필요)', body: <>
+        <p id="serverOld">서버가 아직 <b>빈칸이 있으면 제출을 막는 예전 설정</b>이에요. 선생님께 이 화면을 보여 주세요. 작성한 내용은 저장되어 있어요.</p>
+        <details><summary>서버가 알려 준 빈칸</summary><ul>{res.errors.map((x) => <li key={x}>{x}</li>)}</ul></details>
+      </> });
       else if (res.code === 'CLOSED') setDialog({ title: '제출 시간이 아니에요', body: <p>선생님이 설계도 작성을 닫았어요. 작성한 내용은 저장되어 있어요.</p> });
     } catch (err) {
       setDialog({
