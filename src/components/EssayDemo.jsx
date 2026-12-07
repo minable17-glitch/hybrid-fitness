@@ -3,6 +3,7 @@ import ModeGate from './ModeGate';
 import { QuestionBody } from './EssayParts';
 import { Modal, useToast } from './ui';
 import { normQuestions, growLined, LINED_HINT } from '../lib/essay';
+import { useNoPaste, insertedChars, BULK_CHARS, BULK_MSG } from '../lib/guard';
 
 /**
  * 논술형 평가 — 학생 화면 미리보기 (설명용, 2026-12-06)
@@ -47,6 +48,7 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
   const [, tick] = useState(0);
   const [zoom, setZoom] = useState(1.15);
   const [toast, showToast] = useToast();
+  useNoPaste(step === 'exam');   // 실제 시험처럼 붙여넣기·끌어 놓기·우클릭 막기
   const idx = STEPS.findIndex((s) => s.key === step);
   const student = { className: '1', number: 1, name: name || '홍길동' };
   const limit = (minutes || DEMO_MIN) * 60;
@@ -165,7 +167,11 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
                     <div className="field">
                       <textarea id={i === 0 ? 'dmAns' : `dm-${k}`} rows={p.rows || 8} className={p.lined ? 'lined' : ''} value={v} disabled={ro} placeholder={ro ? '' : '여기에 써요'}
                         autoComplete="off" spellCheck={false} onPaste={blockPaste} onDrop={blockPaste}
-                        onChange={(e) => { if (realQs) setAnswers((x) => ({ ...x, [k]: e.target.value })); else setAnswer(e.target.value); setSaved(false); }} />
+                        onChange={(e) => {
+                          // 실제 시험과 같게: 키보드 클립보드·음성 입력처럼 한 번에 들어온 글은 받지 않음
+                          if (insertedChars(v, e.target.value) >= BULK_CHARS) { showToast(`🚫 ${BULK_MSG}`); return; }
+                          if (realQs) setAnswers((x) => ({ ...x, [k]: e.target.value })); else setAnswer(e.target.value); setSaved(false);
+                        }} />
                     </div>
                     <div className="essay-count">글자 수 <b>{v.length}</b>{p.max > 0 ? ` / ${p.max}자` : '자'}</div>
                   </div>
