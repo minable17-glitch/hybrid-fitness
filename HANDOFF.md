@@ -193,6 +193,7 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 
 `DesignStep.jsx`
 - 붙여넣기 차단: `paste`/`drop`/`dragover`/`contextmenu` preventDefault + 네이티브 `beforeinput`의 `insertFromPaste|Drop|Yank` 차단 (React 합성 이벤트엔 inputType이 없어 직접 등록).
+- **한 번에 통째로 들어온 글 막기 (2026-12-07)**: 태블릿·휴대폰 키보드의 클립보드, 음성 입력처럼 paste 이벤트 없이 들어오는 글은 `insertedChars(이전, 새 값)`(앞뒤 같은 부분을 뺀 새 글자 수)가 `BULK_CHARS`(8) 이상이면 받지 않음 → 칸은 이전 글 그대로, 안내 토스트, 활동 기록에 "의심 입력"(field 끝에 "(막음)"). 논술(EssayApp `change`)·설계도(DesignStep `set`/`setMuscle`) 글 칸 모두. 한글 조합·추천 단어(몇 글자)는 그대로 됨. 문서 전체 `useNoPaste`도 capture 단계 + beforeinput 으로 강화. `timeline`/`emomTable` 반복은 `LOOP_MAX`(100)로 상한(큰 수 입력 시 화면 멈춤 방지).
 - 의심 입력: 입력란 값이 한 번에 `suspiciousChars`(기본 20) 이상 늘면 기록. 태블릿 키보드 클립보드·음성 입력 대응. 음성으로 한 문장을 말해도 잡히는 건 의도된 동작(교사 확인용).
 - 이탈: 안내 팝업 확인 후, `visibilitychange`/`blur`(select 목록 열림 제외)/`pagehide` → 돌아오면 1초 이상일 때 기록. 나간 채 창을 닫으면 `hybrid_away_<학번>`이 남아 다음 로그인 때 "화면을 닫은 뒤 다시 로그인"으로 기록.
 - 확인 창은 전부 화면 안 모달(브라우저 alert/confirm은 blur를 일으켜 이탈로 잡힐 수 있음).

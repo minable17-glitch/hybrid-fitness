@@ -11,7 +11,7 @@ import { appendLog } from '../lib/offlineQueue';
 import { mirrorPush } from '../lib/api';
 import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS } from '../lib/mirror';
 import { Modal } from './ui';
-import { useFocusTrap } from '../lib/guard';
+import { useFocusTrap, insertedChars, BULK_CHARS, BULK_MSG } from '../lib/guard';
 
 const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'emomRep', 'work', 'rest', 'runM'];
 
@@ -100,7 +100,17 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
     };
   }, [editable, showToast]);
 
+  // 태블릿 키보드 클립보드·음성 입력처럼 한 번에 통째로 들어온 글은 받지 않음 (2026-12-07)
+  function bulk(value, prev, field) {
+    if (typeof value !== 'string') return false;
+    const added = insertedChars(prev, value);
+    if (added < BULK_CHARS) return false;
+    if (!preview) appendLog({ type: 'paste', field: `${field} (막음)`.slice(0, 60), at: Date.now(), delta: added });
+    showToast(BULK_MSG);
+    return true;
+  }
   function set(path, value, label, prev) {
+    if (label && bulk(value, prev, label)) return;
     const keys = path.split('.');
     const last = keys.pop();
     const next = structuredClone(g);
@@ -130,6 +140,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
   const warns = moveWarnings(g);
   const runOn = runIsOn(g);
   function setMuscle(i, k, value, prev) {
+    if (bulk(value, prev, `동작 ${i + 1} 사용 근육`)) return;
     const next = structuredClone(g);
     const list = next.moves[i].muscles.slice();
     if (value === null) list.splice(k, 1); else list[k] = value;

@@ -59,9 +59,14 @@ export function useNoPaste(active) {
   useEffect(() => {
     if (!active) return undefined;
     const block = (e) => e.preventDefault();
-    const types = ['paste', 'drop', 'contextmenu'];
-    types.forEach((t) => document.addEventListener(t, block));
-    return () => types.forEach((t) => document.removeEventListener(t, block));
+    const before = (e) => { if (/^insertFrom(Paste|Drop|Yank)/.test(e.inputType || '')) e.preventDefault(); };
+    const types = ['paste', 'drop', 'dragover', 'contextmenu'];
+    types.forEach((t) => document.addEventListener(t, block, true));
+    document.addEventListener('beforeinput', before, true);
+    return () => {
+      types.forEach((t) => document.removeEventListener(t, block, true));
+      document.removeEventListener('beforeinput', before, true);
+    };
   }, [active]);
 }
 
@@ -130,3 +135,19 @@ export function useFocusTrap(on, onBlocked) {
     };
   }, [on]);
 }
+
+/**
+ * 한 번에 들어온 글자 수 (2026-12-07) — 태블릿·휴대폰 키보드의 클립보드, 음성 입력, 글자 끌어 놓기처럼
+ * 붙여넣기 이벤트 없이 글이 통째로 들어오는 경우를 잡는다. 바뀐 부분(앞·뒤 같은 부분을 뺀 가운데)의 새 글자 수.
+ * 한글을 한 글자씩 치면 1~2, 추천 단어를 눌러도 몇 글자라 BULK_CHARS 보다 작다.
+ */
+export const BULK_CHARS = 8;
+export function insertedChars(prev, next) {
+  const a = String(prev ?? ''); const b = String(next ?? '');
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return b.length - i - j;
+}
+export const BULK_MSG = '한 번에 여러 글자를 넣을 수 없어요. 붙여넣기·음성 입력은 안 돼요. 직접 쳐서 써 주세요.';

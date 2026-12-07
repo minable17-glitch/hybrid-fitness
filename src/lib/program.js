@@ -140,9 +140,11 @@ export const STEP3 = {
   tabata: { title: '시간·횟수 정하기' },
   race: { title: '횟수와 달리기 거리 정하기', amt: '달린 뒤 스테이션마다 몇 개 할지 정해요.' },
 };
+// 칸에 아주 큰 수(예: 라운드 123456789)를 넣어도 화면이 멈추지 않게 반복 횟수 상한 (허용 범위 밖이면 칸이 빨갛게 표시됨)
+const LOOP_MAX = 100;
 /** EMOM 시간표 — 몇 분째에 어떤 동작, 예상 걸리는 시간·쉬는 시간 */
 export function emomTable(g) {
-  const ev = Math.max(1, num(g.every) || 1), total = num(g.min) || 0, n = Math.max(0, Math.floor(total / ev));
+  const ev = Math.max(1, num(g.every) || 1), total = num(g.min) || 0, n = Math.min(LOOP_MAX, Math.max(0, Math.floor(total / ev)));
   const ms = orderedMoves(g), rp = emomRepOf(g);
   const rows = [];
   for (let i = 0; i < n; i++) {
@@ -220,7 +222,7 @@ export function timeline(g, runSec) {
   const where = on ? RUN_WHERE_ALIAS[g.runWhere] || g.runWhere : '';
   if (f !== 'race' && where === '시작 전') push(runSeg());
   if (f === 'circuit' || f === 'fortime') {
-    const R = Math.max(1, P('rounds'));
+    const R = Math.min(LOOP_MAX, Math.max(1, P('rounds')));
     for (let r = 0; r < R; r++) {
       if (where === '라운드 시작') push(runSeg());
       ms.forEach((m, k) => {
@@ -236,10 +238,10 @@ export function timeline(g, runSec) {
   } else if (f === 'amrap') {
     if (ms.length) segs.push({ kind: 'amrap', label: `AMRAP ${P('min')}분`, sub: ms.map((m) => `${m.name} ${amountTxt(m)}`).join(' → '), dur: P('min') * 60, est: P('min') * 60, items: ms.map((m) => work(m)) });
   } else if (f === 'emom') {
-    const ev = Math.max(1, P('every')), n = Math.max(1, Math.floor(P('min') / ev));
+    const ev = Math.max(1, P('every')), n = Math.min(LOOP_MAX, Math.max(1, Math.floor(P('min') / ev)));
     if (ms.length) for (let i = 0; i < n; i++) { const m = ms[Math.floor(i / emomRepOf(g)) % ms.length]; push(work(m, { dur: ev * 60, est: ev * 60, sub: `${amountTxt(m)} 하고 남은 시간 쉬기`, tag: `${i * ev + 1}분째` })); }
   } else if (f === 'tabata') {
-    const W = P('work'), Rr = P('rest'), n = Math.max(1, P('rounds'));
+    const W = P('work'), Rr = P('rest'), n = Math.min(LOOP_MAX, Math.max(1, P('rounds')));
     if (ms.length) for (let i = 0; i < n; i++) { push(work(ms[i % ms.length], { dur: W, est: W, sub: `${W}초 최대한`, tag: `${i + 1}/${n}` })); if (i < n - 1) push(rest(Rr)); }
   } else if (f === 'race') {
     ms.forEach((m) => { push(run(P('runM'))); push(work(m)); });

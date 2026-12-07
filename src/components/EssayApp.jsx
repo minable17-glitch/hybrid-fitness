@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { essayState, essayReady, essaySave, essaySubmit, essayBeacon } from '../lib/api';
 import { appendLog, setQueueStudent, flushAll } from '../lib/offlineQueue';
-import { useGuard, useNoPaste, useFocusTrap, awayKey } from '../lib/guard';
+import { useGuard, useNoPaste, useFocusTrap, awayKey, insertedChars, BULK_CHARS, BULK_MSG } from '../lib/guard';
 import { clsLabel } from '../lib/design';
 import { Modal, useToast, useHeaderHeight } from './ui';
 import { normQuestions, normAnswers, blankParts, partLabel, growLined, LINED_HINT } from '../lib/essay';
@@ -131,7 +131,14 @@ export default function EssayApp({ student, onLogout, onHome }) {
   function change(i, part, value) {
     if (!running) return;
     if (typeof value === 'string') {
-      const delta = value.length - String(ansRef.current[i]?.[part.key] ?? '').length;
+      const prev = String(ansRef.current[i]?.[part.key] ?? '');
+      const added = insertedChars(prev, value);
+      if (added >= BULK_CHARS) {   // 한 번에 통째로 들어온 글은 받지 않음 (칸은 이전 글로 되돌아감)
+        appendLog({ type: 'paste', field: `논술 ${partLabel(questions[i], part, i)} (막음)`.slice(0, 60), at: Date.now(), delta: added });
+        showToast(BULK_MSG);
+        return;
+      }
+      const delta = value.length - prev.length;
       if (delta >= SUS_CHARS) appendLog({ type: 'paste', field: `논술 ${partLabel(questions[i], part, i)}`.slice(0, 60), at: Date.now(), delta });
     }
     const base = normAnswers(questions, ansRef.current);
@@ -260,8 +267,7 @@ export default function EssayApp({ student, onLogout, onHome }) {
                 value: v ?? '', disabled: ro, 'data-essay': id, 'aria-label': partLabel(q, p, i), id: `es-${id}`,
                 autoComplete: 'off', autoCorrect: 'off', spellCheck: false, placeholder: ro ? '' : '여기에 써요', className: over ? 'bad' : '',
                 onFocus: () => { curRef.current = i; },
-                onBeforeInput: (e) => { if (/insertFromPaste|insertFromDrop/.test(e.nativeEvent?.inputType || '')) e.preventDefault(); },
-                onChange: (e) => change(i, p, e.target.value),
+                                onChange: (e) => change(i, p, e.target.value),
               };
               return (
                 <div className={`essay-part ${p.lined ? 'sheet' : ''}`} key={p.key} data-part={id}>
