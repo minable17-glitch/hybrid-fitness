@@ -11,7 +11,7 @@ import { appendLog } from '../lib/offlineQueue';
 import { mirrorPush } from '../lib/api';
 import { readView, MIRROR_FAST_MS, MIRROR_SLOW_MS, MIRROR_SAME_MS } from '../lib/mirror';
 import { Modal } from './ui';
-import { useFocusTrap, insertedChars, insertedText, LOG_TEXT_MAX, BULK_CHARS, BULK_MSG } from '../lib/guard';
+import { useFocusTrap, insertedChars, insertedText, graphemes, LOG_TEXT_MAX, BULK_CHARS, BULK_MSG } from '../lib/guard';
 
 const NUM_FIELDS = ['order', 'val', 'restMove', 'restRound', 'rounds', 'runDist', 'runMin', 'cap', 'min', 'every', 'emomRep', 'work', 'rest', 'runM'];
 
@@ -90,7 +90,14 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
       if (e.type === 'paste' || e.type === 'drop') showToast('이 화면에서는 붙여넣기를 할 수 없어요');
     };
     const before = (e) => {
-      if (/^insertFrom(Paste|Drop|Yank)/.test(e.inputType || '')) { e.preventDefault(); showToast('이 화면에서는 붙여넣기를 할 수 없어요'); }
+      if (e.defaultPrevented) return;   // 앱 전체 막기(useNoPaste)가 이미 막고 기록함
+      if (/^insertFrom(Paste|Drop|Yank)/.test(e.inputType || '')) { e.preventDefault(); showToast('이 화면에서는 붙여넣기를 할 수 없어요'); return; }
+      // 키보드 클립보드 버튼(insertText 로 들어옴) — 3글자 이상 한 번에 들어오면 칸에 들어가기 전에 막음 (미리보기 포함)
+      if ((e.inputType === 'insertText' || e.inputType === 'insertReplacementText') && e.cancelable && graphemes(e.data ?? e.dataTransfer?.getData('text/plain') ?? '') >= BULK_CHARS) {
+        e.preventDefault(); e.stopPropagation(); showToast(BULK_MSG);
+        const txt = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+        if (!preview) appendLog({ type: 'paste', field: `${e.target?.getAttribute?.('aria-label') || e.target?.getAttribute?.('data-d') || '입력란'} (막음)`.slice(0, 60), at: Date.now(), delta: graphemes(txt), text: String(txt).slice(0, LOG_TEXT_MAX) });
+      }
     };
     ['paste', 'drop', 'dragover', 'contextmenu'].forEach((t) => el.addEventListener(t, block));
     el.addEventListener('beforeinput', before);
@@ -98,7 +105,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
       ['paste', 'drop', 'dragover', 'contextmenu'].forEach((t) => el.removeEventListener(t, block));
       el.removeEventListener('beforeinput', before);
     };
-  }, [editable, showToast]);
+  }, [editable, showToast, preview]);
 
   // 태블릿 키보드 클립보드·음성 입력처럼 한 번에 통째로 들어온 글은 받지 않음 (2026-12-07)
   function bulk(value, prev, field) {
@@ -125,7 +132,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
   }
   const text = (path, label, value, multiline, placeholder) => {
     const props = {
-      value: value ?? '', disabled: !editable, autoComplete: 'off', spellCheck: false, 'data-d': path, placeholder,
+      value: value ?? '', disabled: !editable, autoComplete: 'off', spellCheck: false, 'data-d': path, placeholder, 'aria-label': label,
       onChange: (e) => set(path, e.target.value, label, value),
     };
     return multiline ? <textarea rows={3} {...props} /> : <input type="text" {...props} />;
@@ -319,7 +326,7 @@ export default function DesignStep({ studentNo, design, runSec, settings, onChan
                 {m.muscles.map((mu, k) => (
                   <div className="muscle" key={k}>
                     <span className="muscle-n">근육 {'①②③④'[k]}</span>
-                    <input type="text" value={mu ?? ''} disabled={!editable} autoComplete="off" spellCheck={false} data-d={`moves.${i}.muscles.${k}`}
+                    <input type="text" value={mu ?? ''} disabled={!editable} autoComplete="off" spellCheck={false} data-d={`moves.${i}.muscles.${k}`} aria-label={`동작 ${i + 1} 사용 근육`}
                       placeholder={k === 0 ? '예: 가슴(대흉근)' : k === 1 ? '예: 팔 뒤쪽(삼두근)' : '더 쓰는 근육'}
                       onChange={(ev) => setMuscle(i, k, ev.target.value, mu)} />
                     {k >= 2 && <button type="button" className="nbtn sm" disabled={!editable} onClick={() => setMuscle(i, k, null)} aria-label={`근육 ${k + 1} 지우기`}>✕</button>}

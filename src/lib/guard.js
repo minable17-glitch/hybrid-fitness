@@ -55,11 +55,22 @@ export function useGuard({ active, studentNo, noteRef }) {
 }
 
 /** 붙여넣기·끌어 놓기·우클릭 차단 — 앱 전체. (설계도 화면은 안내 문구까지 따로 띄움) */
-export function useNoPaste(active) {
+export function useNoPaste(active, onBulk) {
+  const cb = useRef(onBulk);
+  cb.current = onBulk;
   useEffect(() => {
     if (!active) return undefined;
     const block = (e) => e.preventDefault();
-    const before = (e) => { if (/^insertFrom(Paste|Drop|Yank)/.test(e.inputType || '')) e.preventDefault(); };
+    // 2026-12-08: 태블릿 키보드의 클립보드 버튼은 paste 가 아니라 '키보드로 친 글'(insertText)로 들어옴 →
+    // 글이 칸에 들어가기 전에(beforeinput) 3글자 이상이면 막음. (조합 중 글자는 막을 수 없어 칸의 onChange 에서 한 번 더 되돌림)
+    const before = (e) => {
+      const t = e.inputType || '';
+      if (/^insertFrom(Paste|Drop|Yank)/.test(t)) { e.preventDefault(); cb.current?.(e.data || e.dataTransfer?.getData('text/plain') || '', e.target); return; }
+      if (t === 'insertText' || t === 'insertReplacementText') {
+        const txt = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+        if (e.cancelable && graphemes(txt) >= BULK_CHARS) { e.preventDefault(); cb.current?.(txt, e.target); }
+      }
+    };
     const types = ['paste', 'drop', 'dragover', 'contextmenu'];
     types.forEach((t) => document.addEventListener(t, block, true));
     document.addEventListener('beforeinput', before, true);
@@ -143,6 +154,10 @@ export function useFocusTrap(on, onBlocked) {
  * 3글자 이상 한 번에 들어오면 막음 (추천 단어 누르기도 막힘 — 시험에선 필요 없음). 이모지는 한 글자로 셈.
  */
 export const BULK_CHARS = 3;
+export function graphemes(s) {
+  if (!s) return 0;
+  try { return [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(s)].length; } catch { return [...s].length; }
+}
 /** 새로 들어온 글 (앞·뒤 같은 부분을 뺀 가운데) — 의심 입력 기록에 '무슨 글을 넣으려 했는지' 남김 (2026-12-07) */
 export function insertedText(prev, next) {
   const a = String(prev ?? ''); const b = String(next ?? '');
@@ -154,8 +169,6 @@ export function insertedText(prev, next) {
 }
 export const LOG_TEXT_MAX = 500;
 export function insertedChars(prev, next) {
-  const ins = insertedText(prev, next);
-  if (!ins) return 0;
-  try { return [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(ins)].length; } catch { return [...ins].length; }
+  return graphemes(insertedText(prev, next));
 }
 export const BULK_MSG = '한 번에 여러 글자를 넣을 수 없어요. 붙여넣기·음성 입력은 안 돼요. 직접 쳐서 써 주세요.';

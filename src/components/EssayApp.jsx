@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { essayState, essayReady, essaySave, essaySubmit, essayBeacon } from '../lib/api';
 import { appendLog, setQueueStudent, flushAll } from '../lib/offlineQueue';
-import { useGuard, useNoPaste, useFocusTrap, awayKey, insertedChars, insertedText, LOG_TEXT_MAX, BULK_CHARS, BULK_MSG } from '../lib/guard';
+import { useGuard, useNoPaste, useFocusTrap, awayKey, insertedChars, insertedText, graphemes, LOG_TEXT_MAX, BULK_CHARS, BULK_MSG } from '../lib/guard';
 import { clsLabel } from '../lib/design';
 import { Modal, useToast, useHeaderHeight } from './ui';
 import { normQuestions, normAnswers, blankParts, partLabel, growLined, LINED_HINT } from '../lib/essay';
@@ -106,7 +106,11 @@ export default function EssayApp({ student, onLogout, onHome }) {
 
   useLayoutEffect(() => { growLined(); });   // 줄 쳐진 답안 칸 높이를 쓴 만큼
   useGuard({ active: running, studentNo: no, noteRef: NOTE });
-  useNoPaste(running);
+  useNoPaste(running, (txt, el) => {
+    showToast(BULK_MSG);
+    const f = el?.getAttribute?.('aria-label');
+    appendLog({ type: 'paste', field: `논술 ${f || '답안'} (막음)`.slice(0, 60), at: Date.now(), delta: graphemes(txt), text: String(txt).slice(0, LOG_TEXT_MAX) });
+  });
   useFocusTrap(running, (what) => setFocusMsg(what));
 
   const doSave = useCallback(async () => {

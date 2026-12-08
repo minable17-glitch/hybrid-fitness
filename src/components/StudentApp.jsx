@@ -10,7 +10,7 @@ import { normalizeDesign, diagDone, estimate, clsLabel } from '../lib/design';
 import { targetAreas } from '../lib/weak';
 import { DiagStep, MeasureStep, ResultStep, LibraryStep } from './StudentSteps';
 import DesignStep from './DesignStep';
-import { useGuard, useNoPaste, useLive, awayKey } from '../lib/guard';
+import { useGuard, useNoPaste, useLive, awayKey, graphemes, BULK_MSG, LOG_TEXT_MAX } from '../lib/guard';
 import { Modal, useToast, useHeaderHeight } from './ui';
 
 const STEPS = [
@@ -141,7 +141,11 @@ export default function StudentApp({ student, onLogout, onHome }) {
   const guardNote = useRef('');
   guardNote.current = step ? `${STEPS.find((x) => x.key === step)?.label || step} 화면` : '';
   useGuard({ active: guardOn, studentNo: student.studentNo, noteRef: guardNote });
-  useNoPaste(guardOn);
+  useNoPaste(guardOn, (txt, el) => {
+    showToast(BULK_MSG);
+    const f = el?.getAttribute?.('aria-label') || el?.getAttribute?.('data-d') || '입력란';
+    appendLog({ type: 'paste', field: `${f} (막음)`.slice(0, 60), at: Date.now(), delta: graphemes(txt), text: String(txt).slice(0, LOG_TEXT_MAX) });
+  });
   // 실시간 현황판 소식도 앱 전체에서 (어느 단계를 보는지 함께)
   const focusUntil = useLive(!!state && !!step && !submitted, step);
   const done = state && {

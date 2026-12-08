@@ -60,7 +60,7 @@ export default function EssayDemo({ minutes, onClose, paper }) {
   const [, tick] = useState(0);
   const [zoom, setZoom] = useState(1.15);
   const [toast, showToast] = useToast();
-  useNoPaste(step === 'exam');   // 실제 시험처럼 붙여넣기·끌어 놓기·우클릭 막기
+  useNoPaste(step === 'exam', () => showToast(`🚫 ${BULK_MSG}`));   // 실제 시험처럼 붙여넣기·끌어 놓기·우클릭 막기
   const idx = STEPS.findIndex((s) => s.key === step);
   const student = { className: '1', number: 1, name: name || '홍길동' };
   const limit = (minutes || DEMO_MIN) * 60;
