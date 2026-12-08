@@ -10,14 +10,27 @@ import { useNoPaste, insertedChars, BULK_CHARS, BULK_MSG } from '../lib/guard';
  * 교실 화면에 띄워 학생들에게 응시 순서를 보여 주는 용도. 로그인부터 제출까지 눌러 볼 수 있지만
  * 서버에는 아무것도 보내지 않는다. 실제 시험 문제가 미리 새지 않게 시험지는 연습 문제로 보여 준다.
  */
-const DEMO_Q = {
-  title: '연습 문제',
-  blocks: [
-    { t: 'p', text: '이 문제는 화면 설명용 연습 문제예요. 실제 시험 문제는 선생님이 시작을 누르면 나와요.' },
-    { t: 'p', text: '내가 좋아하는 운동을 하나 정하고, 그 운동이 어떤 체력을 길러 주는지 쓰시오.' },
-    { t: 'cond', title: '<조건>', lines: ['운동 이름과 길러지는 체력 요소를 쓸 것', '그렇게 생각한 까닭을 내 경험을 들어 쓸 것'] },
-  ],
-};
+// 2026-12-08: 학생에게 띄우는 화면이라 실제 시험의 제목·안내·문제는 하나도 쓰지 않음 (연습 예시만)
+const DEMO_TITLE = '논술형 평가 (연습 예시)';
+const DEMO_INTRO = '이 화면은 설명용 연습 예시예요. 실제 시험지는 선생님이 시작을 누르면 나와요. 각 문항의 <조건>을 잘 읽고, 문제 아래 답안 칸에 한 편의 글로 쓰세요.';
+const DEMO_QS = [
+  {
+    title: '1번 [연습] 잠과 생활 습관',
+    blocks: [
+      { t: 'p', text: '다음은 지민이의 하루 생활이다. 잘 읽고 물음에 답하시오.' },
+      { t: 'box', title: '<지민이의 하루>', plain: true, lines: ['지민이는 밤 1시가 넘어서까지 휴대폰을 보다가 잠들고, 아침에는 늦잠을 자서 아침밥을 거르는 날이 많다. 오후 수업 시간에는 자주 졸린다.'] },
+      { t: 'p', text: '지민이의 생활에서 고칠 점을 하나 찾고, 고치는 방법을 쓰시오.' },
+      { t: 'cond', title: '<조건>', lines: ['고칠 점과 그렇게 생각한 까닭을 함께 쓸 것', '고치는 방법은 실천할 수 있게 구체적으로 쓸 것'] },
+    ],
+  },
+  {
+    title: '2번 [연습] 내가 좋아하는 놀이',
+    blocks: [
+      { t: 'p', text: '내가 좋아하는 놀이나 활동을 하나 소개하는 글을 쓰시오.' },
+      { t: 'cond', title: '<조건>', lines: ['놀이(활동) 이름과 하는 방법을 쓸 것', '좋아하는 까닭을 내 경험을 들어 쓸 것'] },
+    ],
+  },
+].map((q, i) => ({ ...q, parts: [{ key: 'a', label: `${i + 1}번 답안`, type: 'text', rows: 8, lined: true }] }));
 const STEPS = [
   { key: 'role', label: '역할 선택', say: '앱에 들어오면 「학생으로 로그인」을 눌러요.' },
   { key: 'id', label: '학번·이름', say: '학번과 이름을 명렬표와 똑같이 써요. 다른 사람 학번으로는 들어갈 수 없어요.' },
@@ -31,7 +44,7 @@ const STEPS = [
 const DEMO_MIN = 45;
 const mmss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
-export default function EssayDemo({ title, minutes, onClose, paper }) {
+export default function EssayDemo({ minutes, onClose, paper }) {
   // paper = 실제 시험지 {title, intro, questions} → '시험지 미리보기'(선생님만): 시험 화면만, 실제 문제로
   const [step, setStep] = useState(paper ? 'exam' : 'role');
   const realQs = paper ? normQuestions(paper.questions) : null;
@@ -41,7 +54,6 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
   const [err, setErr] = useState('');
-  const [answer, setAnswer] = useState('');
   const [saved, setSaved] = useState(true);
   const [ask, setAsk] = useState(false);
   const [startAt, setStartAt] = useState(() => (paper ? Date.now() : null));
@@ -62,7 +74,7 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
     if (saved) return undefined;
     const t = setTimeout(() => setSaved(true), 900);
     return () => clearTimeout(t);
-  }, [saved, answer]);
+  }, [saved, answers]);
 
   useLayoutEffect(() => { growLined(); });
 
@@ -126,7 +138,7 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
     if (step === 'intro') {
       body = (
         <div className="card">
-          <h2>📝 {title || '논술형 평가'}</h2>
+          <h2>📝 {DEMO_TITLE}</h2>
           <p>아래 내용을 읽고, 준비가 되면 <b>응시 준비</b>를 눌러 주세요.</p>
           <ul className="essay-rules">
             <li><b>응시 준비</b>를 누르면 선생님 화면에 '준비됨'으로 떠요.</li>
@@ -152,14 +164,14 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
         <>
           {!ro && <div className="focus-bar">🔒 시험 중 · 붙여넣기·뒤로가기·새로고침이 막혀 있고, 화면을 벗어나면 기록돼요</div>}
           {ro && <div className="msg msg-ok">✅ 제출했어요. 수고했어요! 아래는 내가 낸 답이에요.</div>}
-          <div className="card"><h2>{(paper ? paper.title : title) || '논술형 평가'}</h2><p className="essay-text">{paper ? paper.intro : '각 문항의 <조건>을 잘 읽고, 조건에 맞게 답안 칸에 한 편의 글로 쓰세요.'}</p></div>
-          {(realQs || [{ ...DEMO_Q, parts: [{ key: 'a', label: '1번 답안', type: 'text', rows: 8, lined: true }] }]).map((q, i) => (
+          <div className="card"><h2>{paper ? paper.title || '논술형 평가' : DEMO_TITLE}</h2><p className="essay-text">{paper ? paper.intro : DEMO_INTRO}</p></div>
+          {(realQs || DEMO_QS).map((q, i) => (
             <div className="card essay-q" key={i} data-pq={i}>
               <h3>{q.title || `${i + 1}번`}</h3>
               <QuestionBody q={q} />
               {q.parts.filter((p) => p.type !== 'pick').map((p) => {
                 const k = `${i}-${p.key}`;
-                const v = realQs ? answers[k] || '' : answer;
+                const v = answers[k] || '';
                 return (
                   <div className={`essay-part ${p.lined ? 'sheet' : ''}`} key={p.key}>
                     {p.label && <label className="essay-part-label" htmlFor={`dm-${k}`}>{p.label}</label>}
@@ -170,7 +182,7 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
                         onChange={(e) => {
                           // 실제 시험과 같게: 키보드 클립보드·음성 입력처럼 한 번에 들어온 글은 받지 않음
                           if (insertedChars(v, e.target.value) >= BULK_CHARS) { showToast(`🚫 ${BULK_MSG}`); return; }
-                          if (realQs) setAnswers((x) => ({ ...x, [k]: e.target.value })); else setAnswer(e.target.value); setSaved(false);
+                          setAnswers((x) => ({ ...x, [k]: e.target.value })); setSaved(false);
                         }} />
                     </div>
                     <div className="essay-count">글자 수 <b>{v.length}</b>{p.max > 0 ? ` / ${p.max}자` : '자'}</div>
@@ -239,7 +251,9 @@ export default function EssayDemo({ title, minutes, onClose, paper }) {
           { label: '제출', id: 'dmSubmitOk', onClick: () => { setAsk(false); go('done'); } },
         ]}>
           <p>제출하면 <b>더 고칠 수 없어요.</b></p>
-          {!paper && !answer.trim() && <p className="msg msg-warn">아직 안 쓴 칸: 1번 답안</p>}
+          {!paper && DEMO_QS.some((_, i) => !(answers[`${i}-a`] || '').trim()) && (
+            <p className="msg msg-warn">아직 안 쓴 칸: {DEMO_QS.map((_, i) => i).filter((i) => !(answers[`${i}-a`] || '').trim()).map((i) => `${i + 1}번 답안`).join(', ')}</p>
+          )}
         </Modal>
       )}
       {toast}

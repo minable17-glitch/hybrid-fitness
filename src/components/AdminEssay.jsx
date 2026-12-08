@@ -204,7 +204,7 @@ export default function AdminEssay({ cls }) {
             {phase === 'end' && <button className="btn btn-outline btn-sm" type="button" id="essayReopen" onClick={() => control('reopen')}>다시 열기</button>}
             <button className="btn btn-primary btn-sm" type="button" id="essayWallBtn" onClick={() => setWall(true)}>🖥 반 전체 화면 보기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayPaper" disabled={!data.questions}
-              onClick={() => adminEssayGet().then((r) => setPaper(r.exam)).catch((e) => showToast(e.message))}>📄 시험지 미리보기</button>
+              onClick={() => setConfirm('paper')}>📄 시험지 미리보기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayDemo" onClick={() => setDemo(true)}>🎬 학생 화면 미리보기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayExport" onClick={() => exportAnswers(cls, showToast)}>답안 내려받기</button>
             <button className="btn btn-outline btn-sm" type="button" id="essayReset" onClick={() => setConfirm('reset')}>처음으로 되돌리기</button>
@@ -222,7 +222,7 @@ export default function AdminEssay({ cls }) {
       </div>
       {wall && <EssayWall cls={cls} onClose={() => setWall(false)} onOpen={setWatch} />}
       {paper && <EssayDemo paper={paper} minutes={paper.minutes} onClose={() => setPaper(null)} />}
-      {demo && <EssayDemo title={data.title} minutes={data.minutes} onClose={() => setDemo(false)} />}
+      {demo && <EssayDemo minutes={data.minutes} onClose={() => setDemo(false)} />}
       {watch && <EssayWatch key={watch} studentNo={watch} onClose={() => setWatch(null)} showToast={showToast}
         list={[...st].sort((a, b) => (a.number ?? 0) - (b.number ?? 0)).map((x) => x.studentNo)} onGo={setWatch} />}
       {confirm === 'start' && (
@@ -232,6 +232,15 @@ export default function AdminEssay({ cls }) {
         ]}>
           <p>{clsLabel(cls)} 학생 중 <b>응시 준비를 누른 {readyN}명</b>에게 시험지가 나타나요. (나중에 준비를 누른 학생에게는 누르는 즉시 보여요.)</p>
           {readyN < st.length && <p className="msg msg-warn">아직 준비 안 한 학생: {st.length - readyN}명</p>}
+        </Modal>
+      )}
+      {confirm === 'paper' && (
+        <Modal title="📄 실제 시험지를 열까요?" onClose={() => setConfirm(null)} buttons={[
+          { label: '취소', cls: 'btn-outline', onClick: () => setConfirm(null) },
+          { label: '선생님만 볼게요 — 열기', id: 'essayPaperOk', onClick: () => { setConfirm(null); adminEssayGet().then((r) => setPaper(r.exam)).catch((e) => showToast(e.message)); } },
+        ]}>
+          <p className="msg msg-warn"><b>실제 시험 문제가 나와요.</b> 교실 TV·전자칠판에 화면이 연결돼 있으면 먼저 끄세요.</p>
+          <p>학생들에게 응시 방법을 보여 줄 때는 <b>🎬 학생 화면 미리보기</b>를 쓰세요. 거기에는 연습 예시 문제만 나와요.</p>
         </Modal>
       )}
       {confirm === 'end' && (
