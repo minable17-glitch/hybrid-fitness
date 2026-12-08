@@ -599,3 +599,15 @@ select.inp.wall-sel { width: auto; flex: none; min-height: 32px; padding: 4px 8p
 /* 의심 입력: 넣으려던 글 (2026-12-07) */
 .log-text { color: #8a3b12; white-space: pre-wrap; word-break: break-all; max-width: 360px; }
 .chip .log-text { font-weight: 400; }
+
+/* 결석·종이 응시 표시 (2026-12-08) */
+.essay-row-wrap { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line, #e3e8e5); }
+.essay-row-wrap:first-of-type { border-top: 0; }
+.essay-row-wrap .live-row { border-top: 0; flex: 1; min-width: 0; }
+select.inp.attend-sel { width: auto; flex: none; min-height: 34px; padding: 4px 8px; font-size: 13px; }
+.preview-bar select.inp.attend-sel { background: #fff; color: #1b2b26; }
+.live-row.absent, .live-row.paper { opacity: 0.8; }
+.live-row.absent .live-state { color: #8a6d1f; }
+.live-row.paper .live-state { color: var(--primary); }
+.wall-tile.absent, .wall-tile.paper { opacity: 0.6; }
+@media (max-width: 700px) { .essay-row-wrap { flex-wrap: wrap; } }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport, adminEssayGrade, adminEssayWall } from '../lib/api';
+import { adminEssayGet, adminEssaySet, adminEssayControl, adminEssayLive, adminEssayDetail, adminEssayUnsubmit, adminEssayExport, adminEssayGrade, adminEssayWall, adminEssayAttend } from '../lib/api';
 import { partLabel, normQuestions, normAnswers, allBlank, pickText, qChars, markValues, gradeOf, maxTotal } from '../lib/essay';
 import { QuestionBody } from './EssayParts';
 import EssayDemo from './EssayDemo';
@@ -21,8 +21,18 @@ function useServerNow(serverNow) {
 }
 
 /** 학생 한 명의 상태: none 준비 전 | ready 준비됨 | away 나가 있음 | stale 소식 없음 | write 작성 중 | done 제출 */
+// 결석·종이 응시 표시 (2026-12-08) — 선생님이 명단에서 고름. 응시 준비를 안 했을 때 상태로 보여 줌
+const ATTEND_LABEL = { 결석: '🚫 결석', 종이: '📄 종이로 응시' };
+function AttendSelect({ value, onChange, id }) {
+  return (
+    <select className="inp attend-sel" value={value || ''} data-attend={id} aria-label="응시 방법" onClick={(e) => e.stopPropagation()}
+      onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">앱으로 응시</option><option value="결석">🚫 결석</option><option value="종이">📄 종이로 응시</option>
+    </select>
+  );
+}
 function stateOf(s, now, phase) {
-  if (!s.ready) return 'none';
+  if (!s.ready) return s.attend === '결석' ? 'absent' : s.attend === '종이' ? 'paper' : 'none';
   if (s.status === '제출') return 'done';
   if (s.awaySince) return 'away';
   if (s.lastSeenAt && (now - Date.parse(s.lastSeenAt)) / 1000 > LIVE_STALE_SEC) return 'stale';
@@ -97,12 +107,12 @@ async function exportAnswers(cls, showToast) {
     const d = await adminEssayExport(cls);
     const qs = normQuestions(d.exam.questions);
     const cols = qs.flatMap((q, i) => q.parts.map((p) => ({ i, p, name: partLabel(q, p, i) })));
-    const head = ['반', '번호', '이름', '상태', '제출 시각', ...cols.map((c) => c.name), ...qs.map((_, i) => `${i + 1}번 점수`), '합계', '글자 수'];
+    const head = ['반', '번호', '이름', '응시', '상태', '제출 시각', ...cols.map((c) => c.name), ...qs.map((_, i) => `${i + 1}번 점수`), '합계', '글자 수'];
     const rows = d.rows.map((r) => {
       const a = r.answers ? normAnswers(qs, r.answers) : null;
       const sc = r.score;
-      const base = sc?.base ?? (!a || allBlank(qs, a));
-      return [clsLabel(r.className), r.number, r.name, r.status || '미응시', r.submittedAt ? new Date(r.submittedAt).toLocaleString('ko-KR') : '',
+      const base = sc?.base ?? (r.attend !== '종이' && (!a || allBlank(qs, a)));
+      return [clsLabel(r.className), r.number, r.name, r.attend === '결석' ? '결석' : r.attend === '종이' ? '종이' : '앱', r.status || (r.attend === '결석' ? '결석' : r.attend === '종이' ? '종이 응시' : '미응시'), r.submittedAt ? new Date(r.submittedAt).toLocaleString('ko-KR') : '',
         ...cols.map((c) => (!a ? '' : c.p.type === 'pick' ? pickText(c.p, a[c.i][c.p.key]) : a[c.i][c.p.key])),
         ...qs.map((_, i) => (base ? '' : sc?.scores?.[i] ?? '')),
         base ? (sc?.baseScore != null ? sc.baseScore : '기본점수') : sc?.total ?? '',
@@ -152,14 +162,23 @@ export default function AdminEssay({ cls }) {
   const by = (k) => st.filter((s) => s.state === k);
   const readyN = st.filter((s) => s.ready).length;
   const left = phase === 'run' && data.endsAt ? Math.max(0, Math.round((Date.parse(data.endsAt) - now) / 1000)) : null;
-  const order = { away: 0, stale: 1, write: 2, ready: 3, none: 4, done: 5 };
+  const order = { away: 0, stale: 1, write: 2, ready: 3, none: 4, done: 5, paper: 6, absent: 7 };
+  async function setAttend(no, kind) {
+    setData((d) => ({ ...d, students: d.students.map((x) => (x.studentNo === no ? { ...x, attend: kind } : x)) }));
+    try { await adminEssayAttend(no, kind); showToast(kind ? `${ATTEND_LABEL[kind]}(으)로 표시했어요` : '앱으로 응시로 되돌렸어요'); } catch (e) {
+      showToast(/admin_essay_attend|function|schema cache/i.test(e.message) ? '결석·종이 표시용 SQL(「논술평가_결석종이.sql」)을 먼저 실행해 주세요' : e.message);
+      adminEssayLive(cls).then(setData).catch(() => {});
+    }
+  }
   const sorted = [...st].sort((a, b) => order[a.state] - order[b.state] || (a.number ?? 0) - (b.number ?? 0));
 
   const row = (s) => (
-    <button type="button" key={s.studentNo} className={`live-row essay-row ${s.state}`} data-essay-row={s.studentNo} data-state={s.state} onClick={() => setWatch(s.studentNo)}>
+    <div className="essay-row-wrap" key={s.studentNo}>
+    <button type="button" className={`live-row essay-row ${s.state}`} data-essay-row={s.studentNo} data-state={s.state} onClick={() => setWatch(s.studentNo)}>
       <span className="live-name"><b>{s.number}</b> {s.name}</span>
       <span className="live-state">
         {s.state === 'none' && <span className="muted">아직 준비 안 함</span>}
+        {(s.state === 'absent' || s.state === 'paper') && <b>{ATTEND_LABEL[s.attend]}</b>}
         {s.state === 'ready' && <>✋ <b>준비됨</b> <span className="muted">{s.readyAt ? hm(s.readyAt) : ''}</span></>}
         {s.state === 'write' && <>✍️ {s.cur != null ? <b>{s.cur + 1}번</b> : ''} 쓰는 중</>}
         {s.state === 'away' && <>🚪 나가 있음 <b>{secTxt(Math.max(0, Math.round((now - Date.parse(s.awaySince)) / 1000)))}째</b></>}
@@ -170,8 +189,9 @@ export default function AdminEssay({ cls }) {
         {s.ready && phase !== 'wait' && <span className="chip static in" data-chars={s.studentNo}>글자 {sum(s.chars)}{s.chars?.length > 1 ? ` (${s.chars.join(' · ')})` : ''}</span>}
         {s.leaves > 0 && <span className={`chip static ${s.leaveSec > 30 ? 'warn' : ''}`} data-leaves={s.studentNo}>🚪 이탈 {s.leaves}번 · {secTxt(s.leaveSec)}</span>}
         {s.sus > 0 && <span className="chip static warn">⚠️ 의심 입력 {s.sus}번</span>}
+        {s.ready && s.attend && <span className="chip static warn">{ATTEND_LABEL[s.attend]}로 표시됨</span>}
         {(() => {
-          const blank = !s.ready || sum(s.chars) === 0;
+          const blank = s.attend !== '종이' && (!s.ready || sum(s.chars) === 0);
           const base = s.score?.base ?? (phase === 'end' && blank);
           if (base) return <span className="chip static" data-score={s.studentNo}>기본점수{s.score?.baseScore != null ? ` ${s.score.baseScore}점` : ''}</span>;
           if (s.score?.total != null) return <span className="chip static on" data-score={s.studentNo}>채점 {s.score.total}점</span>;
@@ -180,6 +200,8 @@ export default function AdminEssay({ cls }) {
         })()}
       </span>
     </button>
+    <AttendSelect value={s.attend} id={s.studentNo} onChange={(k) => setAttend(s.studentNo, k)} />
+    </div>
   );
 
   return (
@@ -216,7 +238,9 @@ export default function AdminEssay({ cls }) {
         학생을 누르면 지금 쓰고 있는 답을 실시간으로 보고, <b>채점</b>(확인 칸 → 자동 환산 → 합계)도 거기서 해요. 시험 중에는 붙여넣기·뒤로가기·새로고침이 막히고, 화면을 벗어나면 '나가 있음'으로 뜨고 기록돼요.</div>
       <div className="card live-group" id="essayBoard">
         <h3>{clsLabel(cls)} 학생 <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>
-          {phase === 'wait' ? `준비됨 ${by('ready').length} · 준비 안 함 ${by('none').length}` : `쓰는 중 ${by('write').length} · 나가 있음 ${by('away').length} · 소식 없음 ${by('stale').length} · 제출 ${by('done').length} · 안 들어옴 ${by('none').length}`}</span></h3>
+          {phase === 'wait' ? `준비됨 ${by('ready').length} · 준비 안 함 ${by('none').length}` : `쓰는 중 ${by('write').length} · 나가 있음 ${by('away').length} · 소식 없음 ${by('stale').length} · 제출 ${by('done').length} · 안 들어옴 ${by('none').length}`}
+          {` · 결석 ${by('absent').length} · 종이 ${by('paper').length}`}</span></h3>
+        <p className="muted" style={{ margin: '0 0 6px', fontSize: 13 }}>오른쪽 칸에서 <b>🚫 결석</b>·<b>📄 종이로 응시</b>를 고를 수 있어요. 종이로 본 학생은 이름을 눌러 종이 답안을 보며 확인 칸으로 채점해요.</p>
         {sorted.map(row)}
         {!st.length && <p className="muted">이 반에 학생이 없어요</p>}
       </div>
@@ -231,7 +255,7 @@ export default function AdminEssay({ cls }) {
           { label: '시작', id: 'essayStartOk', cls: 'btn-accent', onClick: () => control('start') },
         ]}>
           <p>{clsLabel(cls)} 학생 중 <b>응시 준비를 누른 {readyN}명</b>에게 시험지가 나타나요. (나중에 준비를 누른 학생에게는 누르는 즉시 보여요.)</p>
-          {readyN < st.length && <p className="msg msg-warn">아직 준비 안 한 학생: {st.length - readyN}명</p>}
+          {by('none').length > 0 && <p className="msg msg-warn">아직 준비 안 한 학생: {by('none').length}명 (결석·종이 응시로 표시한 학생은 빼고)</p>}
         </Modal>
       )}
       {confirm === 'paper' && (
@@ -299,7 +323,8 @@ function EssayWatch({ studentNo, onClose, showToast, list, onGo }) {
   const ans = e ? normAnswers(qs, e.answers) : null;
   const rubric = m?.rubric || [];
   const hasRubric = rubric.length > 0;
-  const blank = !ans || allBlank(qs, ans);
+  const paperTaker = m?.attend === '종이';
+  const blank = !paperTaker && (!ans || allBlank(qs, ans));   // 종이로 본 학생은 앱 답안이 비어도 채점함
   const base = grade?.base ?? blank;             // 미응시·백지 → 기본점수 (자동 환산 안 함)
   const g = gradeOf(rubric, grade, ans);
   const max = maxTotal(qs);
@@ -322,6 +347,8 @@ function EssayWatch({ studentNo, onClose, showToast, list, onGo }) {
   const setManual = (qi, v) => { const manual = { ...grade.manual }; if (v === '') delete manual[qi]; else manual[qi] = Number(v); update({ ...grade, manual }); };
 
   let status = <span className="muted">아직 응시 준비를 안 눌렀어요 (미응시)</span>;
+  if (m?.attend === '결석') status = <b>🚫 결석</b>;
+  if (paperTaker) status = <b>📄 종이로 응시 — 종이 답안을 보며 아래 확인 칸으로 채점해요</b>;
   if (e?.status === '제출') status = <>✅ 제출함 {e.submittedAt ? hm(e.submittedAt) : ''}</>;
   else if (e?.awaySince) status = <b className="n">🚪 나가 있음 {secTxt(Math.max(0, Math.round((now - Date.parse(e.awaySince)) / 1000)))}째</b>;
   else if (e && m.phase === 'wait') status = <>✋ 준비됨 · 시작 기다리는 중</>;
@@ -342,6 +369,10 @@ function EssayWatch({ studentNo, onClose, showToast, list, onGo }) {
         )}
         {saved && <span style={{ flex: 'none', fontSize: 12 }} id="gradeSaved">{saved}</span>}
         {e?.status === '제출' && m.phase === 'run' && <button className="btn btn-outline btn-sm" type="button" id="essayUnsubmit" onClick={unsubmit}>제출 풀기</button>}
+        {m && <AttendSelect value={m.attend} id={`w-${studentNo}`} onChange={async (k) => {
+          setM((x) => ({ ...x, attend: k }));
+          try { await adminEssayAttend(studentNo, k); } catch (er) { showToast(er.message); }
+        }} />}
         <button className="btn btn-outline btn-sm" type="button" id="essayPrev" disabled={idx <= 0} onClick={() => onGo(list[idx - 1])}>← 앞 학생</button>
         <button className="btn btn-outline btn-sm" type="button" id="essayNext" disabled={idx < 0 || idx >= list.length - 1} onClick={() => onGo(list[idx + 1])}>다음 학생 →</button>
         <button className="btn btn-outline btn-sm" type="button" onClick={onClose} id="essayWatchClose">닫기</button>
@@ -441,7 +472,7 @@ function EssayWatch({ studentNo, onClose, showToast, list, onGo }) {
 
 /* ── 한 반 전체 화면 보기 (2026-12-06): 학생마다 한 칸, 지금 쓰는 답이 3초마다 바뀜 ── */
 const ansText = (q, a) => q.parts.map((p) => (p.type === 'pick' ? (a?.[p.key]?.some((x) => x != null) ? pickText(p, a[p.key]) : '') : String(a?.[p.key] ?? ''))).filter(Boolean).join('\n');
-const WALL_ORDER = { away: 0, stale: 1, write: 2, ready: 3, done: 4, none: 5 };
+const WALL_ORDER = { away: 0, stale: 1, write: 2, ready: 3, done: 4, none: 5, paper: 6, absent: 7 };
 
 function EssayWall({ cls, onClose, onOpen }) {
   const [d, setD] = useState(null);
@@ -488,7 +519,7 @@ function EssayWall({ cls, onClose, onOpen }) {
     <div className="preview-bg" role="dialog" aria-modal="true" aria-label="한 반 전체 화면 보기" id="essayWall">
       <div className="preview-bar">
         <b>🖥 {clsLabel(cls)} 전체 화면</b>
-        <span id="wallCount">쓰는 중 {cnt('write')} · 🚪 나가 있음 {cnt('away')} · 📴 소식 없음 {cnt('stale')} · ✅ 제출 {cnt('done')} · 준비 {cnt('ready')} · 안 들어옴 {cnt('none')}
+        <span id="wallCount">쓰는 중 {cnt('write')} · 🚪 나가 있음 {cnt('away')} · 📴 소식 없음 {cnt('stale')} · ✅ 제출 {cnt('done')} · 준비 {cnt('ready')} · 안 들어옴 {cnt('none')} · 결석 {cnt('absent')} · 종이 {cnt('paper')}
           {left != null ? ` · 남은 시간 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</span>
         <select className="inp wall-sel" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="보기">
           <option value="cur">지금 쓰는 문항</option><option value="all">모든 문항</option>
@@ -523,6 +554,7 @@ function EssayWall({ cls, onClose, onOpen }) {
                       {x.state === 'done' && <>✅ 제출</>}
                       {x.state === 'ready' && <>✋ 준비</>}
                       {x.state === 'none' && <>안 들어옴</>}
+                      {(x.state === 'absent' || x.state === 'paper') && <>{ATTEND_LABEL[x.attend]}</>}
                     </span>
                   </div>
                   <div className="wall-meta">
@@ -531,7 +563,7 @@ function EssayWall({ cls, onClose, onOpen }) {
                     {x.sus > 0 && <span className="warn">⚠️ 의심 {x.sus}</span>}
                   </div>
                   <div className="wall-body" ref={(el) => { bodies.current[x.studentNo] = el; }}>
-                    {!x.ans && <span className="muted">{x.ready ? '' : '아직 응시 준비를 안 했어요'}</span>}
+                    {!x.ans && <span className="muted">{x.ready ? '' : x.attend === '결석' ? '결석' : x.attend === '종이' ? '종이로 응시해요' : '아직 응시 준비를 안 했어요'}</span>}
                     {x.ans && qs.length > 0 && shown.map((i) => qs[i] && (
                       <div className={`wall-ans ${x.cur === i && x.state !== 'done' ? 'cur' : ''}`} key={i}>
                         <i>{i + 1}번</i>{ansText(qs[i], x.ans[i]) || <span className="muted"> (아직 안 씀)</span>}

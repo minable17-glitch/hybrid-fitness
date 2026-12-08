@@ -1186,6 +1186,13 @@ create table if not exists essay_scores (
   updated_at timestamptz not null default now()
 );
 alter table essay_scores enable row level security;
+-- 결석·종이 응시 표시 (선생님이 명단에서 고름, 2026-12-08). 없으면 = 앱으로 응시
+create table if not exists essay_attend (
+  student_no text primary key references roster(student_no) on delete cascade on update cascade,
+  kind text not null check (kind in ('결석', '종이')),
+  updated_at timestamptz not null default now()
+);
+alter table essay_attend enable row level security;
 alter table essay_exam enable row level security;
 alter table essay_class enable row level security;
 alter table essays enable row level security;
@@ -1379,6 +1386,7 @@ begin
   elsif p_action = 'reset' then
     delete from essays where student_no in (select student_no from roster where class_name = p_class);
     delete from essay_scores where student_no in (select student_no from roster where class_name = p_class);
+    delete from essay_attend where student_no in (select student_no from roster where class_name = p_class);
     delete from essay_class where class_name = p_class;
   else
     raise exception '알 수 없는 동작이에요';
@@ -1409,11 +1417,13 @@ begin
         'cur', e.cur, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since,
         'chars', essay_chars(e.answers),
         'score', case when sc.student_no is null then null else jsonb_build_object('total', sc.total, 'base', sc.base, 'baseScore', sc.base_score, 'scores', sc.scores) end,
-        'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0)
+        'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0),
+        'attend', at.kind
       ) order by r.number, r.student_no)
       from roster r
       left join essays e on e.student_no = r.student_no
       left join essay_scores sc on sc.student_no = r.student_no
+      left join essay_attend at on at.student_no = r.student_no
       left join (
         select student_no,
           count(*) filter (where kind = '이탈') as leaves,
@@ -1443,6 +1453,7 @@ begin
   return jsonb_build_object(
     'now', now(), 'phase', essay_phase(r.class_name),
     'student', jsonb_build_object('studentNo', r.student_no, 'name', r.name, 'className', r.class_name, 'number', r.number),
+    'attend', (select kind from essay_attend where student_no = r.student_no),
     'exam', (select jsonb_build_object('title', title, 'intro', intro, 'questions', questions, 'minutes', minutes) from essay_exam where id = 1),
     'rubric', (select rubric from essay_exam where id = 1),
     'score', (select jsonb_build_object('marks', marks, 'manual', manual, 'scores', scores, 'total', total, 'base', base, 'baseScore', base_score)
@@ -1454,6 +1465,25 @@ begin
 end;
 $$;
 grant execute on function admin_essay_detail(text) to anon, authenticated;
+
+-- 선생님: 결석·종이 응시 표시 (p_kind = '결석' | '종이' | null=앱으로 응시)
+create or replace function admin_essay_attend(p_student_no text, p_kind text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  if not exists (select 1 from roster where student_no = p_student_no) then raise exception '명렬표에 없는 학번이에요'; end if;
+  if coalesce(p_kind, '') = '' then
+    delete from essay_attend where student_no = p_student_no;
+  elsif p_kind in ('결석', '종이') then
+    insert into essay_attend (student_no, kind) values (p_student_no, p_kind)
+    on conflict (student_no) do update set kind = excluded.kind, updated_at = now();
+  else
+    raise exception '결석·종이만 고를 수 있어요';
+  end if;
+  return jsonb_build_object('ok', true, 'attend', nullif(p_kind, ''));
+end;
+$$;
+grant execute on function admin_essay_attend(text, text) to anon, authenticated;
 
 -- 선생님: 학생 한 명의 제출을 풀어 다시 쓰게 함
 create or replace function admin_essay_unsubmit(p_student_no text) returns void
@@ -1492,10 +1522,11 @@ begin
     'exam', (select jsonb_build_object('title', title, 'questions', questions) from essay_exam where id = 1),
     'rows', coalesce((
       select jsonb_agg(jsonb_build_object('studentNo', r.student_no, 'className', r.class_name, 'number', r.number, 'name', r.name,
-        'status', e.status, 'submittedAt', e.submitted_at, 'answers', e.answers,
+        'status', e.status, 'submittedAt', e.submitted_at, 'answers', e.answers, 'attend', at.kind,
         'score', case when sc.student_no is null then null else jsonb_build_object('total', sc.total, 'base', sc.base, 'baseScore', sc.base_score, 'scores', sc.scores) end
       ) order by r.class_name, r.number, r.student_no)
       from roster r left join essays e on e.student_no = r.student_no left join essay_scores sc on sc.student_no = r.student_no
+        left join essay_attend at on at.student_no = r.student_no
       where p_class is null or r.class_name = p_class), '[]'::jsonb));
 end;
 $$;
@@ -1520,10 +1551,12 @@ begin
         'ready', e.student_no is not null, 'status', e.status, 'submittedAt', e.submitted_at,
         'cur', e.cur, 'updatedAt', e.updated_at, 'lastSeenAt', e.last_seen_at, 'awaySince', e.away_since,
         'answers', e.answers,
-        'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0)
+        'leaves', coalesce(l.leaves, 0), 'leaveSec', coalesce(l.leave_sec, 0), 'sus', coalesce(l.sus, 0),
+        'attend', at.kind
       ) order by r.number, r.student_no)
       from roster r
       left join essays e on e.student_no = r.student_no
+      left join essay_attend at on at.student_no = r.student_no
       left join (
         select student_no,
           count(*) filter (where kind = '이탈') as leaves,
