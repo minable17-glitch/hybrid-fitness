@@ -7,10 +7,11 @@ import { AdminProgress, AdminLogs, AdminPerf } from './AdminTables';
 import AdminGrade from './AdminGrade';
 import AdminLive from './AdminLive';
 import AdminEssay from './AdminEssay';
+import AdminWod from './AdminWod';
 import { AdminAverages, AdminSetup } from './AdminSetup';
 
 const TABS = [
-  ['progress', '진행 현황'], ['live', '실시간'], ['essay', '논술평가'], ['logs', '이탈·의심 입력'], ['grade', '학생 상세·채점'], ['perf', '수행 기록'],
+  ['progress', '진행 현황'], ['live', '실시간'], ['essay', '논술평가'], ['wod', '프로그램 수행'], ['logs', '이탈·의심 입력'], ['grade', '학생 상세·채점'], ['perf', '수행 기록'],
   ['avg', '학교 평균'], ['setup', '명렬표·설정·일람표'],
 ];
 
@@ -136,6 +137,7 @@ export default function AdminTab({ onExit }) {
         {ov && tab === 'progress' && <AdminProgress {...ctx} />}
         {ov && tab === 'live' && curCls && <AdminLive key={curCls} cls={curCls} />}
         {ov && tab === 'essay' && curCls && <AdminEssay key={curCls} cls={curCls} />}
+        {ov && tab === 'wod' && curCls && <AdminWod key={curCls} cls={curCls} />}
         {ov && tab === 'logs' && <AdminLogs {...ctx} />}
         {ov && tab === 'grade' && <AdminGrade {...ctx} current={current} setCurrent={setCurrent} />}
         {ov && tab === 'perf' && <AdminPerf {...ctx} />}

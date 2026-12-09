@@ -3,6 +3,7 @@ import RoleGate from './components/RoleGate';
 import StudentLoginGate from './components/StudentLoginGate';
 import StudentApp from './components/StudentApp';
 import EssayApp from './components/EssayApp';
+import WodApp from './components/WodApp';
 import ModeGate from './components/ModeGate';
 import AdminTab from './components/AdminTab';
 import UpdateBanner from './components/UpdateBanner';
@@ -49,6 +50,7 @@ function Main() {
     return <StudentLoginGate initialMessage={loginMsg} onLoggedIn={(s) => { setLoginMsg(''); setStudent(s); }} onBack={() => setMode(null)} />;
   }
   if (work === 'essay') return <EssayApp key={student.studentNo} student={student} onLogout={handleLogout} onHome={() => setWork(null)} />;
+  if (work === 'wod') return <WodApp key={student.studentNo} student={student} onLogout={handleLogout} onHome={() => setWork(null)} />;
   if (work === 'program') return <StudentApp key={student.studentNo} student={student} onLogout={handleLogout} onHome={() => setWork(null)} />;
   return <ModeGate student={student} onPick={setWork} onLogout={handleLogout} />;
 }

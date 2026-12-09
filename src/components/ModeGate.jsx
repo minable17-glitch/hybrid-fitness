@@ -19,6 +19,10 @@ export default function ModeGate({ student, onPick, onLogout }) {
               <span className="mode-icon">💪</span>
               <span><b>체력 프로그램 구성</b><small>자가진단 · 측정 기록 · 동작 라이브러리 · 설계도</small></span>
             </button>
+            <button className="mode-btn wod" type="button" id="pickWod" onClick={() => onPick('wod')}>
+              <span className="mode-icon">🏃</span>
+              <span><b>프로그램 수행</b><small>짝과 함께 선생님이 정한 프로그램을 하고, 끝낼 때마다 체크해요</small></span>
+            </button>
             <button className="mode-btn essay" type="button" id="pickEssay" onClick={() => onPick('essay')}>
               <span className="mode-icon">📝</span>
               <span><b>논술형 평가</b><small>응시 준비를 누르고, 선생님이 시작하면 시험지가 보여요</small></span>

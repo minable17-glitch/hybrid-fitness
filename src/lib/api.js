@@ -151,3 +151,12 @@ export const adminEssayExport = (cls = null) => rpc('admin_essay_export', { p_cl
 export const adminEssayGrade = (studentNo, grade) => rpc('admin_essay_grade', { p_student_no: studentNo, p_grade: grade });
 export const adminEssayWall = (cls) => rpc('admin_essay_wall', { p_class: cls });
 export const adminEssayAttend = (studentNo, kind) => rpc('admin_essay_attend', { p_student_no: studentNo, p_kind: kind || null });
+
+// ── 프로그램 수행 (짝이 함께 체크, 실시간 순위) ──
+export const wodState = () => rpc('wod_state');
+export const wodCheck = (from, to) => rpc('wod_check', { p_from: from, p_to: to });
+export const adminWodGet = (cls) => rpc('admin_wod_get', { p_class: cls });
+export const adminWodLive = (cls) => rpc('admin_wod_live', { p_class: cls });
+export const adminWodSet = (cls, title, program, steps, limit) => rpc('admin_wod_set', { p_class: cls, p_title: title, p_program: program, p_steps: steps, p_limit: limit });
+export const adminWodTeams = (cls, teams) => rpc('admin_wod_teams', { p_class: cls, p_teams: teams });
+export const adminWodControl = (cls, action) => rpc('admin_wod_control', { p_class: cls, p_action: action });

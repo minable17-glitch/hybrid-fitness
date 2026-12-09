@@ -1,0 +1,174 @@
+// 프로그램 수행 (2026-12-09): 선생님이 정한 프로그램을 짝(팀)이 함께 하면서 한 칸씩 체크한다.
+// 진행표는 설계도와 같은 timeline() 을 쓰고, 휴식 칸은 체크 목록에서 뺀다. (순수 함수)
+import { timeline, formatOf, FORMATS, RUN_WHERE_ALIAS, runIsOn } from './program';
+import { MEASURES } from './content';
+
+export const WOD_POLL_MS = 3000;
+export const WOD_COUNTDOWN_SEC = 10;   // 선생님이 '시작'을 누른 뒤 출발까지 (모든 기기가 소식을 받을 시간)
+export const WOD_MOVE_MAX = 10;
+
+export const emptyProgram = () => ({
+  format: 'fortime', rounds: 3, cap: 15,
+  moves: [{ name: '', mode: '회', val: 10, order: 1 }, { name: '', mode: '회', val: 10, order: 2 }, { name: '', mode: '회', val: 10, order: 3 }],
+  runOn: false, runMode: 'm', runDist: 200, runWhere: '라운드 시작',
+});
+
+/** 저장·설계도 가져오기 뒤 모양 맞추기 (수행에 필요한 칸만 남김) */
+export function normProgram(p) {
+  const g = p && typeof p === 'object' ? p : {};
+  const moves = (Array.isArray(g.moves) ? g.moves : []).slice(0, WOD_MOVE_MAX)
+    .map((m, i) => ({ name: String(m?.name || '').slice(0, 30), mode: m?.mode === '초' ? '초' : '회', val: m?.val ?? '', order: Number(m?.order) || i + 1 }))
+    .sort((a, b) => a.order - b.order).map((m, i) => ({ ...m, order: i + 1 }));
+  const out = { ...emptyProgram(), ...g, moves: moves.length ? moves : emptyProgram().moves, format: formatOf(g) };
+  for (const k of ['restMove', 'restRound', 'rounds', 'cap', 'min', 'every', 'work', 'rest', 'runM', 'runDist', 'runMin']) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
+/**
+ * 체크 목록. list = 한 번씩 하는 칸, cycle = AMRAP 처럼 끝없이 도는 칸(없으면 null).
+ * 칸 = { label, sub, kind: 'work'|'run', round(없으면 null) }
+ * total = 전체 칸 수 (0 = 정해진 끝이 없음), limitSec = 시간 제한(없으면 null), rounds = 전체 라운드 수(없으면 null)
+ */
+export function wodInfo(program) {
+  const g = normProgram(program);
+  const tl = timeline(g, null);
+  const f = tl.format;
+  const where = f !== 'race' && runIsOn(g) ? RUN_WHERE_ALIAS[g.runWhere] || g.runWhere : '';
+  const list = [];
+  let cycle = null, limitSec = tl.cap || null;
+  const segs = tl.segs;
+  segs.forEach((s, i) => {
+    if (s.kind === 'rest') return;
+    if (s.kind === 'amrap') {
+      cycle = s.items.map((x) => ({ label: x.label, sub: x.sub, kind: 'work', round: null }));
+      limitSec = s.dur;
+      return;
+    }
+    if (cycle) return;   // AMRAP 뒤 '마지막' 러닝은 체크 목록에 넣지 않음
+    let round = s.round ?? null;
+    if (s.kind === 'run' && (f === 'circuit' || f === 'fortime')) {
+      const next = segs.slice(i + 1).find((x) => x.kind === 'work'), prev = [...segs.slice(0, i)].reverse().find((x) => x.kind === 'work');
+      if (where === '라운드 시작') round = next?.round ?? null;
+      else if (where === '라운드 끝' || where === '동작 사이') round = prev?.round ?? null;
+    }
+    list.push({ label: s.label, sub: s.sub || '', kind: s.kind, round, tag: s.tag || '' });
+  });
+  if (f === 'emom') limitSec = segs.reduce((t, s) => t + (s.dur || 0), 0) || null;
+  const rounds = f === 'circuit' || f === 'fortime' ? Math.max(0, ...list.map((s) => s.round || 0)) || null : null;
+  return { format: f, name: FORMATS[f].name, list, cycle, total: cycle ? 0 : list.length, limitSec, rounds, estSec: tl.total };
+}
+
+/** i 번째(0부터) 칸 */
+export function stepAt(info, i) {
+  if (i < 0) return null;
+  if (i < info.list.length) return info.list[i];
+  if (!info.cycle?.length) return null;
+  const k = i - info.list.length, n = info.cycle.length;
+  return { ...info.cycle[k % n], round: Math.floor(k / n) + 1 };
+}
+
+/** 끝낸 라운드 수 */
+export function roundsDone(info, done) {
+  if (info.cycle?.length) return Math.max(0, Math.floor((done - info.list.length) / info.cycle.length));
+  if (!info.rounds) return 0;
+  let n = 0;
+  for (let r = 1; r <= info.rounds; r++) {
+    let last = -1;
+    info.list.forEach((s, i) => { if (s.round === r) last = i; });
+    if (last >= 0 && last < done) n = r; else break;
+  }
+  return n;
+}
+
+/** 어디까지 했는지 한 줄: "2라운드 완료 · 3라운드 스쿼트 완료" */
+export function progressText(info, done) {
+  if (!done) return '아직 시작 전';
+  if (info.total && done >= info.total) return '모두 완료';
+  const last = stepAt(info, done - 1), rd = roundsDone(info, done);
+  const parts = [];
+  if (rd > 0) parts.push(`${rd}라운드 완료`);
+  if (last && (last.round == null || last.round > rd)) parts.push(`${last.round ? `${last.round}라운드 ` : ''}${last.label} 완료`);
+  if (!parts.length && last) parts.push(`${last.label} 완료`);
+  return parts.join(' · ');
+}
+
+/** 진행 비율 0~1 (끝이 없는 방식은 null) */
+export const progressRatio = (info, done) => (info.total ? Math.min(1, done / info.total) : null);
+
+export const mmss = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+/**
+ * 순위: 다 끝낸 팀(빨리 끝낸 순) → 많이 한 팀 → 같은 칸이면 먼저 체크한 팀.
+ * teams = [{ id, done, lastMs, finMs }]
+ */
+export function rankTeams(teams) {
+  const key = (t) => [t.finMs != null ? 0 : 1, t.finMs ?? 0, -(t.done || 0), t.lastMs ?? Infinity];
+  return [...teams].sort((a, b) => { const x = key(a), y = key(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return a.id - b.id; })
+    .map((t, i) => ({ ...t, rank: i + 1 }));
+}
+
+/** 학생 화면 옆 순위표: 상위 3 + 내 바로 앞 1팀 + 나 + 내 바로 뒤 2팀 (겹치면 한 번만, gap = 사이가 떨어진 곳) */
+export function boardFor(ranked, myId) {
+  const me = ranked.findIndex((t) => t.id === myId);
+  const pick = new Set([0, 1, 2]);
+  if (me >= 0) [me - 1, me, me + 1, me + 2].forEach((i) => pick.add(i));
+  const idx = [...pick].filter((i) => i >= 0 && i < ranked.length).sort((a, b) => a - b);
+  return idx.map((i, k) => ({ ...ranked[i], mine: i === me, gap: k > 0 && i - idx[k - 1] > 1 }));
+}
+
+/* ── 짝 짓기 ── */
+
+/**
+ * 측정 기록 종합 수준 (0~100, 클수록 좋음): 같은 성별 안에서 항목마다 '앞서는 비율'을 내고 평균.
+ * students = [{ studentNo, sex, runSec, vals: {shuttle, …} }] → { 학번: 점수 | null }
+ */
+export function levelScores(students) {
+  const out = {};
+  const keys = [...MEASURES.map((m) => m.key), 'run'];
+  const val = (s, k) => { const v = k === 'run' ? s.runSec : s.vals?.[k]; const n = Number(v); return v === '' || v == null || !Number.isFinite(n) || n <= 0 && k !== 'sitreach' ? null : n; };
+  for (const sex of [...new Set(students.map((s) => s.sex || ''))]) {
+    const grp = students.filter((s) => (s.sex || '') === sex);
+    const sums = {};
+    for (const k of keys) {
+      const have = grp.map((s) => [s, val(s, k)]).filter(([, v]) => v != null);
+      if (have.length < 2) continue;
+      for (const [s, v] of have) {
+        const worse = have.filter(([, x]) => (k === 'run' ? x > v : x < v)).length, same = have.filter(([, x]) => x === v).length - 1;
+        (sums[s.studentNo] ||= []).push(((worse + same / 2) / (have.length - 1)) * 100);
+      }
+    }
+    for (const s of grp) { const a = sums[s.studentNo]; out[s.studentNo] = a?.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null; }
+  }
+  return out;
+}
+
+function shuffle(a, rnd) {
+  const b = [...a];
+  for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+  return b;
+}
+
+/**
+ * 같은 성별끼리 둘씩. mode 'level' = 수준이 비슷한 순서대로, 'random' = 무작위.
+ * 한 성별이 홀수면 마지막 팀이 3명. 한 명뿐이면 혼자.
+ * → [[학번, 학번], …]
+ */
+export function makePairs(students, mode, scores = {}, rnd = Math.random) {
+  const teams = [];
+  const sexes = [...new Set(students.map((s) => s.sex || ''))].sort();
+  for (const sex of sexes) {
+    let grp = students.filter((s) => (s.sex || '') === sex);
+    if (mode === 'level') {
+      // 기록이 없는 학생은 뒤로. 점수가 같으면 무작위
+      grp = shuffle(grp, rnd).sort((a, b) => (scores[b.studentNo] ?? -1) - (scores[a.studentNo] ?? -1));
+    } else grp = shuffle(grp, rnd);
+    const nos = grp.map((s) => s.studentNo);
+    for (let i = 0; i < nos.length; i += 2) teams.push(nos.slice(i, i + 2));
+    const last = teams[teams.length - 1];
+    if (nos.length >= 3 && last.length === 1) { teams.pop(); teams[teams.length - 1].push(last[0]); }
+  }
+  return teams;
+}

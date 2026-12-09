@@ -1571,3 +1571,216 @@ begin
 end;
 $$;
 grant execute on function admin_essay_wall(text) to anon, authenticated;
+
+-- ══════════════════════════════════════════════════════════════════════
+-- 프로그램 수행 (2026-12-09)
+-- 선생님이 반별로 프로그램·짝(팀)을 정하고 '시작'을 누르면, 짝이 기기 한 대로 한 칸씩 체크한다.
+-- 선생님 화면에는 팀별 진행·시간이 실시간으로, 학생 화면에는 순위권과 내 앞뒤 팀이 보인다.
+-- (다시 실행해도 안전)
+-- ══════════════════════════════════════════════════════════════════════
+
+-- 반별 수행: program = 설계도와 같은 모양(format·moves·rounds…), steps = 체크할 칸 수(0 = 끝이 없음, AMRAP),
+-- limit_sec = 시간 제한(없으면 null). started_at 은 '시작'을 누른 시각 + 출발 대기(10초)
+create table if not exists wod_class (
+  class_name text primary key,
+  title text not null default '',
+  program jsonb not null default '{}',
+  steps int not null default 0,
+  limit_sec int,
+  started_at timestamptz,
+  ended_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+-- 팀(짝): members = 학번들, done = 체크한 칸 수, marks = 칸마다 체크한 때(출발 뒤 밀리초)
+create table if not exists wod_teams (
+  id bigint generated always as identity primary key,
+  class_name text not null,
+  members text[] not null,
+  done int not null default 0,
+  marks int[] not null default '{}',
+  finished_ms int,
+  seen_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+create index if not exists wod_teams_class on wod_teams (class_name);
+alter table wod_class enable row level security;
+alter table wod_teams enable row level security;
+
+-- 반의 지금 단계: wait(시작 전) | run(진행 중, 출발 대기 포함) | end(끝남)
+create or replace function wod_phase(p_class text) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case when c.started_at is null then 'wait'
+                when c.ended_at is not null or (c.limit_sec is not null and now() > c.started_at + make_interval(secs => c.limit_sec)) then 'end'
+                else 'run' end
+    from wod_class c where c.class_name = p_class), 'wait')
+$$;
+revoke execute on function wod_phase(text) from public, anon, authenticated;
+
+-- 한 반의 팀 목록 (학생·선생님 화면 공용 모양)
+create or replace function wod_team_list(p_class text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'members', to_jsonb(t.members),
+    'names', (select coalesce(jsonb_agg(r.name order by r.number), '[]'::jsonb) from roster r where r.student_no = any(t.members)),
+    'done', t.done, 'lastMs', case when t.done > 0 then t.marks[array_length(t.marks, 1)] end,
+    'finMs', t.finished_ms, 'seenAt', t.seen_at) order by t.id), '[]'::jsonb)
+  from wod_teams t where t.class_name = p_class
+$$;
+revoke execute on function wod_team_list(text) from public, anon, authenticated;
+
+-- 학생: 지금 상태 (3초마다). 프로그램·우리 팀·반 전체 팀 진행
+create or replace function wod_state() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  c wod_class%rowtype;
+  v_team bigint;
+begin
+  select * into c from wod_class where class_name = me.class_name;
+  update wod_teams set seen_at = now() where class_name = me.class_name and me.student_no = any(members) returning id into v_team;
+  return jsonb_build_object(
+    'now', now(), 'phase', wod_phase(me.class_name),
+    'title', coalesce(c.title, ''), 'program', case when c.steps is not null and c.program <> '{}'::jsonb then c.program end,
+    'steps', coalesce(c.steps, 0), 'limitSec', c.limit_sec,
+    'startedAt', c.started_at, 'endedAt', c.ended_at,
+    'teamId', v_team, 'teams', wod_team_list(me.class_name));
+end;
+$$;
+grant execute on function wod_state() to anon, authenticated;
+
+-- 학생: 체크 / 체크 취소. p_from = 기기가 알고 있던 칸 수 (다르면 아무것도 안 바꾸고 지금 상태만 돌려줌)
+create or replace function wod_check(p_from int, p_to int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  me roster%rowtype := me_student();
+  c wod_class%rowtype;
+  t wod_teams%rowtype;
+  v_ms int;
+  v_to int := p_to;
+begin
+  select * into c from wod_class where class_name = me.class_name;
+  select * into t from wod_teams where class_name = me.class_name and me.student_no = any(members) for update;
+  if not found then raise exception '아직 짝이 정해지지 않았어요'; end if;
+  if wod_phase(me.class_name) <> 'run' or now() < c.started_at then return wod_state(); end if;
+  if t.done <> p_from or v_to is null or v_to < 0 or abs(v_to - t.done) > 50 then return wod_state(); end if;
+  if c.steps > 0 then v_to := least(v_to, c.steps); end if;
+  v_ms := greatest(0, round(extract(epoch from now() - c.started_at) * 1000))::int;
+  update wod_teams set
+    done = v_to,
+    marks = case when v_to > done then marks || array_fill(v_ms, array[v_to - done]) else coalesce(marks[1:v_to], '{}') end,
+    finished_ms = case when c.steps > 0 and v_to >= c.steps then coalesce(finished_ms, v_ms) end,
+    updated_at = now()
+  where id = t.id;
+  return wod_state();
+end;
+$$;
+grant execute on function wod_check(int, int) to anon, authenticated;
+
+-- 선생님: 한 반의 수행 준비 자료 (프로그램·팀·학생별 성별과 측정 기록 — 짝 짓기에 씀)
+create or replace function admin_wod_get(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c wod_class%rowtype;
+begin
+  perform assert_teacher();
+  select * into c from wod_class where class_name = p_class;
+  return jsonb_build_object(
+    'now', now(), 'phase', wod_phase(p_class), 'title', coalesce(c.title, ''), 'program', coalesce(c.program, '{}'::jsonb),
+    'steps', coalesce(c.steps, 0), 'limitSec', c.limit_sec, 'startedAt', c.started_at, 'endedAt', c.ended_at,
+    'teams', wod_team_list(p_class),
+    'students', coalesce((
+      select jsonb_agg(jsonb_build_object('studentNo', r.student_no, 'number', r.number, 'name', r.name, 'sex', r.sex,
+        'runSec', r.run_sec, 'vals', coalesce(m.vals, '{}'::jsonb), 'hasDesign', g.student_no is not null) order by r.number, r.student_no)
+      from roster r left join measures m on m.student_no = r.student_no left join designs g on g.student_no = r.student_no
+      where r.class_name = p_class), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_wod_get(text) to anon, authenticated;
+
+-- 선생님: 실시간 현황 (3초마다)
+create or replace function admin_wod_live(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c wod_class%rowtype;
+begin
+  perform assert_teacher();
+  select * into c from wod_class where class_name = p_class;
+  return jsonb_build_object(
+    'now', now(), 'phase', wod_phase(p_class), 'steps', coalesce(c.steps, 0), 'limitSec', c.limit_sec,
+    'startedAt', c.started_at, 'endedAt', c.ended_at, 'teams', wod_team_list(p_class));
+end;
+$$;
+grant execute on function admin_wod_live(text) to anon, authenticated;
+
+-- 선생님: 프로그램 저장 (진행 중에는 못 바꿈)
+create or replace function admin_wod_set(p_class text, p_title text, p_program jsonb, p_steps int, p_limit int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  if not exists (select 1 from roster where class_name = p_class) then raise exception '없는 반이에요'; end if;
+  if wod_phase(p_class) = 'run' then raise exception '진행 중에는 프로그램을 바꿀 수 없어요. 먼저 끝내 주세요'; end if;
+  if jsonb_typeof(p_program) <> 'object' or pg_column_size(p_program) > 20000 then raise exception '프로그램 내용이 올바르지 않아요'; end if;
+  if p_steps is null or p_steps < 0 or p_steps > 2000 then raise exception '체크할 칸 수가 올바르지 않아요'; end if;
+  insert into wod_class (class_name, title, program, steps, limit_sec, updated_at)
+  values (p_class, left(coalesce(p_title, ''), 60), p_program, p_steps, case when p_limit > 0 then p_limit end, now())
+  on conflict (class_name) do update set title = excluded.title, program = excluded.program, steps = excluded.steps,
+    limit_sec = excluded.limit_sec, updated_at = now();
+  return admin_wod_get(p_class);
+end;
+$$;
+grant execute on function admin_wod_set(text, text, jsonb, int, int) to anon, authenticated;
+
+-- 선생님: 짝(팀) 저장. p_teams = [["10101","10102"], …] (진행 중에는 못 바꿈, 저장하면 진행 기록은 지워짐)
+create or replace function admin_wod_teams(p_class text, p_teams jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  tm jsonb;
+  v_m text[];
+  v_all text[] := '{}';
+begin
+  perform assert_teacher();
+  if wod_phase(p_class) = 'run' then raise exception '진행 중에는 짝을 바꿀 수 없어요. 먼저 끝내 주세요'; end if;
+  if jsonb_typeof(p_teams) <> 'array' then raise exception '짝 목록이 올바르지 않아요'; end if;
+  for tm in select * from jsonb_array_elements(p_teams) loop
+    select coalesce(array_agg(x), '{}') into v_m from jsonb_array_elements_text(tm) x;
+    if array_length(v_m, 1) is null then continue; end if;
+    if array_length(v_m, 1) > 6 then raise exception '한 팀은 6명까지예요'; end if;
+    if exists (select 1 from unnest(v_m) x where x = any(v_all)) then raise exception '한 학생이 두 팀에 들어 있어요'; end if;
+    if exists (select 1 from unnest(v_m) x where not exists (select 1 from roster r where r.student_no = x and r.class_name = p_class)) then
+      raise exception '이 반 명렬표에 없는 학번이 있어요';
+    end if;
+    v_all := v_all || v_m;
+  end loop;
+  delete from wod_teams where class_name = p_class;
+  insert into wod_teams (class_name, members)
+  select p_class, (select array_agg(x) from jsonb_array_elements_text(e.value) x)
+  from jsonb_array_elements(p_teams) with ordinality e where jsonb_array_length(e.value) > 0 order by e.ordinality;
+  return admin_wod_get(p_class);
+end;
+$$;
+grant execute on function admin_wod_teams(text, jsonb) to anon, authenticated;
+
+-- 선생님: 시작 / 끝내기 / 기록 지우기(프로그램·짝은 그대로)
+create or replace function admin_wod_control(p_class text, p_action text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  if p_action = 'start' then
+    if not exists (select 1 from wod_class where class_name = p_class and program <> '{}'::jsonb) then raise exception '프로그램을 먼저 저장해 주세요'; end if;
+    if not exists (select 1 from wod_teams where class_name = p_class) then raise exception '짝을 먼저 정해 주세요'; end if;
+    update wod_teams set done = 0, marks = '{}', finished_ms = null, updated_at = now() where class_name = p_class;
+    update wod_class set started_at = now() + interval '10 seconds', ended_at = null where class_name = p_class;
+  elsif p_action = 'end' then
+    update wod_class set ended_at = now() where class_name = p_class and started_at is not null and ended_at is null;
+  elsif p_action = 'reset' then
+    update wod_teams set done = 0, marks = '{}', finished_ms = null, updated_at = now() where class_name = p_class;
+    update wod_class set started_at = null, ended_at = null where class_name = p_class;
+  else
+    raise exception '알 수 없는 동작이에요';
+  end if;
+  return admin_wod_live(p_class);
+end;
+$$;
+grant execute on function admin_wod_control(text, text) to anon, authenticated;
+

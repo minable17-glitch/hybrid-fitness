@@ -1,0 +1,347 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail } from '../lib/api';
+import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
+import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, WOD_POLL_MS, WOD_MOVE_MAX } from '../lib/wod';
+import { clsLabel } from '../lib/design';
+import { NumStep } from './ProgramParts';
+import { Modal, useToast } from './ui';
+import { BoardRow } from './WodApp';
+
+/** 서버 시각 기준 '지금' */
+function useServerNow(serverNow) {
+  const base = useRef({ server: 0, local: 0 });
+  if (serverNow) base.current = { server: Date.parse(serverNow), local: Date.now() };
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 250); return () => clearInterval(id); }, []);
+  return base.current.server ? base.current.server + (Date.now() - base.current.local) : Date.now();
+}
+
+/* ── ① 프로그램 정하기 ── */
+function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
+  const [title, setTitle] = useState(data.title || '');
+  const [g, setG] = useState(() => normProgram(Object.keys(data.program || {}).length ? data.program : emptyProgram()));
+  const [dirty, setDirty] = useState(!Object.keys(data.program || {}).length);
+  const [busy, setBusy] = useState(false);
+  const [from, setFrom] = useState('');
+  const F = FORMATS[g.format];
+  const info = useMemo(() => wodInfo({ ...g, moves: g.moves.filter((m) => m.name.trim()) }), [g]);
+  const set = (patch) => { setG((x) => ({ ...x, ...patch })); setDirty(true); };
+  const setMove = (i, patch) => set({ moves: g.moves.map((m, k) => (k === i ? { ...m, ...patch } : m)) });
+  const ro = repsOnly(g.format), amounts = F.amounts;
+  const named = g.moves.filter((m) => m.name.trim());
+  const errs = [];
+  if (!named.length) errs.push('동작 이름을 하나 이상 적어 주세요');
+  if (amounts && named.some((m) => !(Number(m.val) > 0))) errs.push('동작마다 횟수(시간)를 적어 주세요');
+
+  function pickFormat(f) {
+    const patch = { format: f };
+    for (const k of FORMATS[f].fields) if (g[k] === undefined || g[k] === '') patch[k] = fieldDefault(f, k);
+    if (FORMATS[f].runWhere.length && !FORMATS[f].runWhere.includes(g.runWhere)) patch.runWhere = FORMATS[f].runWhere[0];
+    set(patch);
+  }
+  async function copyFrom(no) {
+    setFrom(no);
+    if (!no) return;
+    try {
+      const d = await adminStudentDetail(no);
+      if (!d?.design?.data) { showToast('이 학생은 설계도가 없어요'); return; }
+      const p = normProgram(d.design.data);
+      p.moves = p.moves.filter((m) => m.name.trim());
+      if (!p.moves.length) { showToast('이 학생 설계도에 동작이 없어요'); return; }
+      setG(p); setDirty(true);
+      if (!title) setTitle(`${d.student.name}의 프로그램`);
+      showToast('설계도를 가져왔어요. 확인하고 「프로그램 저장」을 눌러요');
+    } catch (e) { showToast(e.message); }
+  }
+  async function save() {
+    setBusy(true);
+    try {
+      const p = { ...g, moves: named.map((m, i) => ({ ...m, order: i + 1 })) };
+      const inf = wodInfo(p);
+      onSaved(await adminWodSet(cls, title.trim(), p, inf.total, inf.limitSec));
+      setG(normProgram(p)); setDirty(false);
+      showToast('프로그램을 저장했어요');
+    } catch (e) { showToast(e.message); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="card" id="wodEditor">
+      <div className="row between"><h3 style={{ margin: 0 }}>① 프로그램 정하기</h3>
+        <select className="field-inline" value={from} disabled={locked} onChange={(e) => copyFrom(e.target.value)} aria-label="학생 설계도에서 가져오기" id="wodFrom">
+          <option value="">학생 설계도에서 가져오기…</option>
+          {data.students.filter((s) => s.hasDesign).map((s) => <option key={s.studentNo} value={s.studentNo}>{s.number}번 {s.name}</option>)}
+        </select>
+      </div>
+      {locked && <div className="msg" style={{ marginTop: 8 }}>진행 중에는 바꿀 수 없어요.</div>}
+      <div className="field" style={{ marginTop: 10 }}>
+        <label htmlFor="wodTitle">이름 <span className="muted">(학생 화면에 보여요)</span></label>
+        <input id="wodTitle" value={title} maxLength={60} disabled={locked} placeholder="예: 1반 하이록스 도전" onChange={(e) => { setTitle(e.target.value); setDirty(true); }} />
+      </div>
+      <div className="field">
+        <label>방식</label>
+        <div className="row">
+          {FORMAT_KEYS.map((f) => <button key={f} type="button" className={`chip ${g.format === f ? 'on' : ''}`} data-wod-format={f} disabled={locked} onClick={() => pickFormat(f)}>{FORMATS[f].name}</button>)}
+        </div>
+        <div className="muted" style={{ marginTop: 6 }}>{F.rule}</div>
+      </div>
+
+      <div className="field">
+        <label>동작 <span className="muted">(위에서부터 하는 순서)</span></label>
+        <div className="stack">
+          {g.moves.map((m, i) => (
+            <div key={i} className="wod-move">
+              <span className="wod-move-n">{i + 1}</span>
+              <input value={m.name} maxLength={30} disabled={locked} placeholder="동작 이름 (예: 스쿼트)" data-wod-move={i} aria-label={`동작 ${i + 1} 이름`} onChange={(e) => setMove(i, { name: e.target.value })} />
+              {amounts && <>
+                <input type="number" inputMode="numeric" min={1} max={999} value={m.val} disabled={locked} data-wod-val={i} aria-label={`동작 ${i + 1} 양`} onChange={(e) => setMove(i, { val: e.target.value === '' ? '' : Number(e.target.value) })} />
+                {ro ? <span className="muted">회</span> : (
+                  <select value={m.mode} disabled={locked} aria-label={`동작 ${i + 1} 단위`} onChange={(e) => setMove(i, { mode: e.target.value })}><option>회</option><option>초</option></select>
+                )}
+              </>}
+              <button type="button" className="btn btn-outline btn-sm" disabled={locked || i === 0} aria-label="위로" onClick={() => { const a = [...g.moves]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; set({ moves: a }); }}>↑</button>
+              <button type="button" className="btn btn-outline btn-sm" disabled={locked || g.moves.length <= 1} aria-label="빼기" onClick={() => set({ moves: g.moves.filter((_, k) => k !== i) })}>✕</button>
+            </div>
+          ))}
+        </div>
+        {g.moves.length < WOD_MOVE_MAX && <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 8 }} id="wodAddMove" disabled={locked} onClick={() => set({ moves: [...g.moves, { name: '', mode: '회', val: 10, order: g.moves.length + 1 }] })}>＋ 동작 더하기</button>}
+      </div>
+
+      <div className="wod-fields">
+        {F.fields.map((k) => <NumStep key={k} path={`wod.${k}`} value={g[k] ?? fieldDefault(g.format, k)} info={fieldInfo(g.format, k)} disabled={locked} onSet={(v) => set({ [k]: v })} />)}
+      </div>
+
+      {F.runWhere.length > 0 && (
+        <div className="field">
+          <label>러닝</label>
+          <div className="row">
+            <button type="button" className={`chip ${!g.runOn ? 'on' : ''}`} disabled={locked} onClick={() => set({ runOn: false })}>없음</button>
+            <button type="button" className={`chip ${g.runOn ? 'on' : ''}`} disabled={locked} id="wodRunOn" onClick={() => set({ runOn: true, runMode: 'm', runDist: Number(g.runDist) > 0 ? g.runDist : 200, runWhere: F.runWhere.includes(g.runWhere) ? g.runWhere : F.runWhere[0] })}>넣기</button>
+            {g.runOn && <>
+              <select value={g.runDist} disabled={locked} aria-label="러닝 거리" onChange={(e) => set({ runDist: Number(e.target.value), runMode: 'm' })}>
+                {[...new Set([...RUN_PRESETS, Number(g.runDist)])].filter((x) => x > 0).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d}m</option>)}
+              </select>
+              <select value={g.runWhere} disabled={locked} aria-label="러닝 위치" onChange={(e) => set({ runWhere: e.target.value })}>
+                {F.runWhere.map((w) => <option key={w}>{w}</option>)}
+              </select>
+            </>}
+          </div>
+        </div>
+      )}
+
+      <div className="wod-preview" id="wodPreview">
+        <b>학생이 체크할 칸 {info.total ? `${info.total}개` : '(시간 끝까지 반복)'}</b>
+        <span className="muted"> · {info.name}{info.rounds ? ` ${info.rounds}라운드` : ''}{info.limitSec ? ` · 제한 ${Math.round(info.limitSec / 60)}분` : ''} · 예상 약 {Math.max(1, Math.round(info.estSec / 60))}분</span>
+        <div className="muted" style={{ marginTop: 4 }}>{(info.cycle || info.list.filter((s) => !info.rounds || s.round == null || s.round === 1)).map((s) => `${s.label}${s.sub ? ` ${s.sub}` : ''}`).join(' → ') || '동작을 적으면 여기에 순서가 나와요'}</div>
+      </div>
+      {errs.length > 0 && <div className="msg msg-error">{errs.join(' · ')}</div>}
+      <div className="row end" style={{ marginTop: 10 }}>
+        {dirty && !locked && <span className="muted">아직 저장 안 됨</span>}
+        <button type="button" className="btn btn-primary" id="wodSave" disabled={locked || busy || errs.length > 0 || !dirty} onClick={save}>프로그램 저장</button>
+      </div>
+    </div>
+  );
+}
+
+/* ── ② 짝 정하기 ── */
+function PairEditor({ cls, data, locked, onSaved, showToast }) {
+  const byNo = useMemo(() => Object.fromEntries(data.students.map((s) => [s.studentNo, s])), [data.students]);
+  const scores = useMemo(() => levelScores(data.students), [data.students]);
+  const saved = useMemo(() => data.teams.map((t) => t.members), [data.teams]);
+  const [teams, setTeams] = useState(saved);
+  const [out, setOut] = useState(() => new Set());        // 빠지는 학생 (결석 등)
+  const [sel, setSel] = useState(null);                    // 자리 바꾸려고 고른 학번
+  const [mode, setMode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const dirty = JSON.stringify(teams) !== JSON.stringify(saved);
+  const placed = new Set(teams.flat());
+  const free = data.students.filter((s) => !placed.has(s.studentNo) && !out.has(s.studentNo));
+
+  function auto(m) {
+    setMode(m); setSel(null);
+    setTeams(makePairs(data.students.filter((s) => !out.has(s.studentNo)), m, scores));
+  }
+  function toggleOut(no) {
+    setOut((o) => { const n = new Set(o); if (n.has(no)) n.delete(no); else n.add(no); return n; });
+    setTeams((ts) => ts.map((t) => t.filter((x) => x !== no)).filter((t) => t.length));
+    setSel(null);
+  }
+  // 학생을 누르고 → 다른 학생을 누르면 자리를 바꿈 / 팀 밖 학생을 누르고 팀을 누르면 그 팀에 넣음
+  function tap(no) {
+    if (locked) return;
+    if (sel == null) return setSel(no);
+    if (sel === no) return setSel(null);
+    setTeams((ts) => {
+      const a = ts.map((t) => [...t]);
+      const pa = a.findIndex((t) => t.includes(sel)), pb = a.findIndex((t) => t.includes(no));
+      if (pa >= 0 && pb >= 0) { a[pa][a[pa].indexOf(sel)] = no; a[pb][a[pb].indexOf(no)] = sel; if (pa === pb) return ts; }
+      else if (pa < 0 && pb >= 0) a[pb].push(sel);
+      else if (pa >= 0 && pb < 0) a[pa].push(no);
+      else a.push([sel, no]);
+      return a;
+    });
+    setSel(null);
+  }
+  const removeFromTeam = (no) => setTeams((ts) => ts.map((t) => t.filter((x) => x !== no)).filter((t) => t.length));
+  async function save() {
+    setBusy(true);
+    try { onSaved(await adminWodTeams(cls, teams)); showToast(`짝 ${teams.length}팀을 저장했어요`); } catch (e) { showToast(e.message); } finally { setBusy(false); }
+  }
+  const chip = (no) => {
+    const s = byNo[no]; if (!s) return null;
+    return (
+      <button key={no} type="button" className={`wod-st ${s.sex === '여' ? 'f' : s.sex === '남' ? 'm' : ''} ${sel === no ? 'sel' : ''}`} data-wod-st={no} disabled={locked} onClick={() => tap(no)}>
+        <b>{s.number}</b> {s.name} <small>{scores[no] != null ? scores[no] : '–'}</small>
+      </button>
+    );
+  };
+  const mixed = (t) => new Set(t.map((no) => byNo[no]?.sex || '')).size > 1;
+
+  return (
+    <div className="card" id="wodPairs">
+      <h3 style={{ marginTop: 0 }}>② 짝 정하기 <span className="muted">같은 성별끼리 · 이름 옆 숫자는 측정 기록 종합 수준(같은 성별 안에서 0~100)</span></h3>
+      <div className="row">
+        <button type="button" className={`btn ${mode === 'level' ? 'btn-primary' : 'btn-outline'}`} id="wodPairLevel" disabled={locked} onClick={() => auto('level')}>📊 수준 비슷하게 짝짓기</button>
+        <button type="button" className={`btn ${mode === 'random' ? 'btn-primary' : 'btn-outline'}`} id="wodPairRandom" disabled={locked} onClick={() => auto('random')}>🎲 무작위로 짝짓기</button>
+        <span className="muted">다시 누르면 새로 섞어요. 한 성별이 홀수면 한 팀은 3명이 돼요.</span>
+      </div>
+      {locked && <div className="msg" style={{ marginTop: 8 }}>진행 중에는 바꿀 수 없어요.</div>}
+
+      <div className="wod-teams" id="wodTeamList">
+        {teams.map((t, i) => (
+          <div key={i} className={`wod-team ${mixed(t) ? 'warn' : ''}`} data-wod-pair={i}>
+            <span className="wod-team-n">{i + 1}팀</span>
+            {t.map((no) => <span key={no} className="wod-st-wrap">{chip(no)}{!locked && <button type="button" className="wod-x" aria-label="팀에서 빼기" onClick={() => removeFromTeam(no)}>✕</button>}</span>)}
+            {mixed(t) && <small className="wod-warn">성별이 달라요</small>}
+          </div>
+        ))}
+        {!teams.length && <p className="muted">위 버튼으로 짝을 지어 보세요.</p>}
+      </div>
+      {!locked && teams.length > 0 && <p className="muted" style={{ margin: '6px 0' }}>바꾸려면 학생을 누르고 → 바꿀 학생을 눌러요. ✕는 팀에서 빼요.</p>}
+
+      {(free.length > 0 || out.size > 0) && (
+        <div className="wod-free">
+          {free.length > 0 && <div><b>아직 팀이 없는 학생</b> <span className="muted">(눌러서 팀 학생과 묶거나, 「빠짐」으로 표시)</span>
+            <div className="row" style={{ marginTop: 6 }}>{free.map((s) => <span key={s.studentNo} className="wod-st-wrap">{chip(s.studentNo)}{!locked && <button type="button" className="wod-x" data-wod-out={s.studentNo} onClick={() => toggleOut(s.studentNo)}>빠짐</button>}</span>)}</div></div>}
+          {out.size > 0 && <div style={{ marginTop: 8 }}><b>빠지는 학생</b> <span className="muted">(누르면 다시 넣어요)</span>
+            <div className="row" style={{ marginTop: 6 }}>{[...out].map((no) => <button key={no} type="button" className="wod-st off" disabled={locked} onClick={() => toggleOut(no)}><b>{byNo[no]?.number}</b> {byNo[no]?.name}</button>)}</div></div>}
+        </div>
+      )}
+      {!teams.length && !locked && data.students.length > 0 && (
+        <details style={{ marginTop: 8 }}><summary className="muted">오늘 빠지는 학생이 있으면 먼저 표시해요</summary>
+          <div className="row" style={{ marginTop: 6 }}>{data.students.map((s) => <button key={s.studentNo} type="button" className={`wod-st ${out.has(s.studentNo) ? 'off' : ''}`} data-wod-pre={s.studentNo} onClick={() => toggleOut(s.studentNo)}><b>{s.number}</b> {s.name}</button>)}</div>
+        </details>
+      )}
+      <div className="row end" style={{ marginTop: 10 }}>
+        {dirty && !locked && <span className="muted">아직 저장 안 됨 · 저장하면 지난 수행 기록은 지워져요</span>}
+        <button type="button" className="btn btn-primary" id="wodPairSave" disabled={locked || busy || !dirty || !teams.length} onClick={save}>짝 저장</button>
+      </div>
+    </div>
+  );
+}
+
+/* ── ③ 진행 · 실시간 현황 ── */
+function LiveBoard({ cls, live, info, hasProgram, onControl, busy }) {
+  const now = useServerNow(live.now);
+  const [confirm, setConfirm] = useState(null);
+  const boardRef = useRef(null);
+  const startMs = live.startedAt ? Date.parse(live.startedAt) : null;
+  const elapsed = startMs != null ? now - startMs : null;
+  const limitMs = live.limitSec ? live.limitSec * 1000 : null;
+  const timeUp = live.phase === 'run' && limitMs != null && elapsed >= limitMs;
+  const phase = timeUp ? 'end' : live.phase;
+  const counting = phase === 'run' && elapsed < 0;
+  const ranked = rankTeams(live.teams || []);
+  const fin = ranked.filter((t) => t.finMs != null).length;
+  const endMs = live.endedAt ? Date.parse(live.endedAt) - startMs : limitMs != null ? Math.min(limitMs, elapsed ?? 0) : elapsed;
+  const clockTxt = phase === 'wait' ? '0:00' : counting ? `출발 ${Math.ceil(-elapsed / 1000)}초 전`
+    : phase === 'end' ? mmss(endMs) : limitMs != null ? `${mmss(elapsed)} / ${mmss(limitMs)}` : mmss(elapsed);
+  const canStart = hasProgram && ranked.length > 0;
+
+  async function download() {
+    const XLSX = await import('xlsx');
+    const rows = [['순위', '팀', '완료 칸', '어디까지', '기록'], ...ranked.map((t) => [t.rank, t.names.join(' · '), t.done, t.finMs != null ? '완주' : info ? progressTextSafe(info, t.done) : '', t.finMs != null ? mmss(t.finMs) : t.lastMs != null ? `${mmss(t.lastMs)} (마지막 체크)` : ''])];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '수행 결과');
+    XLSX.writeFile(wb, `프로그램수행_${clsLabel(cls)}.xlsx`);
+  }
+
+  return (
+    <div className="card wod-live" id="wodLive" ref={boardRef}>
+      <div className="row between">
+        <h3 style={{ margin: 0 }}>③ 진행 <span className="muted">{phase === 'wait' ? '시작 전' : phase === 'run' ? (counting ? '출발 대기' : '진행 중') : '끝남'} · {ranked.length}팀{phase !== 'wait' && info?.total ? ` · 완주 ${fin}팀` : ''}</span></h3>
+        <div className="row">
+          {phase === 'wait' && <button type="button" className="btn btn-primary" id="wodStart" disabled={busy || !canStart} onClick={() => setConfirm('start')}>▶ 시작</button>}
+          {phase === 'run' && <button type="button" className="btn btn-danger" id="wodEnd" disabled={busy} onClick={() => setConfirm('end')}>■ 끝내기</button>}
+          {phase === 'end' && <button type="button" className="btn btn-primary" id="wodAgain" disabled={busy || !canStart} onClick={() => setConfirm('start')}>▶ 다시 시작</button>}
+          {phase !== 'run' && live.startedAt && <button type="button" className="btn btn-outline" id="wodReset" disabled={busy} onClick={() => setConfirm('reset')}>기록 지우기</button>}
+          {phase === 'end' && <button type="button" className="btn btn-outline" onClick={download}>결과 내려받기</button>}
+          <button type="button" className="btn btn-outline" id="wodFull" onClick={() => { const el = boardRef.current; if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.().catch(() => {}); }}>⛶ 크게 보기</button>
+        </div>
+      </div>
+      {!canStart && phase === 'wait' && <div className="msg" style={{ marginTop: 8 }}>{!hasProgram ? '① 프로그램을 저장하고 ' : ''}{!ranked.length ? '② 짝을 저장하면 ' : ''}시작할 수 있어요.</div>}
+      <div className={`wod-tclock ${counting ? 'count' : ''}`} id="wodTClock">{clockTxt}</div>
+      <div className="wod-tboard" id="wodTBoard">
+        {info && ranked.map((t) => {
+          const stale = phase === 'run' && (!t.seenAt || now - Date.parse(t.seenAt) > 20000);
+          return (
+            <div key={t.id} className="wod-trow">
+              <BoardRow t={t} info={info} big />
+              <span className="wod-tinfo">
+                {t.finMs == null && t.lastMs != null && <small className="muted">마지막 체크 {mmss(t.lastMs)}</small>}
+                {stale && <small className="wod-warn" data-wod-stale={t.id}>📴 접속 안 함</small>}
+              </span>
+            </div>
+          );
+        })}
+        {!ranked.length && <p className="muted">아직 팀이 없어요.</p>}
+      </div>
+      {confirm && (
+        <Modal title={confirm === 'start' ? '시작할까요?' : confirm === 'end' ? '끝낼까요?' : '기록을 지울까요?'} onClose={() => setConfirm(null)}
+          buttons={[{ label: '취소', cls: 'btn-outline', onClick: () => setConfirm(null) },
+            { label: confirm === 'start' ? '시작' : confirm === 'end' ? '끝내기' : '지우기', id: 'wodConfirmOk', cls: confirm === 'start' ? 'btn-primary' : 'btn-danger', onClick: () => { const a = confirm; setConfirm(null); onControl(a); } }]}>
+          {confirm === 'start' && <p>10초 뒤 모든 팀의 시계가 같이 출발해요. {live.startedAt ? '지난 기록은 지워져요. ' : ''}학생들이 「프로그램 수행」 화면을 열어 두었는지 확인해 주세요.</p>}
+          {confirm === 'end' && <p>지금 상태로 멈춰요. 학생 화면에서 더 체크할 수 없어요.</p>}
+          {confirm === 'reset' && <p>모든 팀의 체크와 시간을 지우고 시작 전으로 돌려요. 프로그램과 짝은 그대로예요.</p>}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export default function AdminWod({ cls }) {
+  const [data, setData] = useState(null);
+  const [live, setLive] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [toast, showToast] = useToast();
+
+  useEffect(() => {
+    let alive = true;
+    adminWodGet(cls).then((d) => { if (alive) { setData(d); setLive(d); } }).catch((e) => { if (alive) setError(e.message); });
+    const id = setInterval(() => { if (!document.hidden) adminWodLive(cls).then((d) => { if (alive) { setLive(d); setError(''); } }).catch(() => {}); }, WOD_POLL_MS);
+    return () => { alive = false; clearInterval(id); };
+  }, [cls]);
+
+  const info = useMemo(() => (data && Object.keys(data.program || {}).length ? wodInfo(data.program) : null), [data]);
+  if (error && !data) return <div className="msg msg-error">{/function|does not exist|schema cache/i.test(error) ? '서버 준비가 아직 안 됐어요. 「프로그램_수행」 SQL을 먼저 실행해 주세요.' : error}</div>;
+  if (!data || !live) return <div className="card">불러오는 중…</div>;
+  const locked = live.phase === 'run' && !(live.limitSec && live.startedAt && Date.parse(live.now) > Date.parse(live.startedAt) + live.limitSec * 1000);
+  const saved = (d) => { setData(d); setLive(d); };
+
+  async function control(action) {
+    setBusy(true);
+    try { setLive(await adminWodControl(cls, action)); showToast(action === 'start' ? '10초 뒤 출발해요!' : action === 'end' ? '끝냈어요' : '기록을 지웠어요'); }
+    catch (e) { showToast(e.message); } finally { setBusy(false); }
+  }
+
+  const board = <LiveBoard cls={cls} live={live} info={info} hasProgram={!!info} onControl={control} busy={busy} />;
+  return (
+    <div className="stack" id="adminWod">
+      {live.phase !== 'wait' && board}
+      <ProgramEditor key={`p-${cls}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
+      <PairEditor key={`t-${cls}-${data.teams.map((t) => t.id).join(',')}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
+      {live.phase === 'wait' && board}
+      {toast}
+    </div>
+  );
+}
