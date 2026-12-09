@@ -179,3 +179,24 @@ export function makePairs(students, mode, scores = {}, rnd = Math.random) {
   }
   return teams;
 }
+
+/* ── 자리 배치 ── */
+/**
+ * 번호 순 자동 배치. 네모의 오른쪽이 단상(앞), 왼쪽이 문(뒤).
+ * 남학생 팀이 단상 쪽 줄부터, 여학생 팀이 그 뒤(문 쪽) 줄에. 한 줄 안에서는 위에서 아래로 번호 순.
+ * teams = [{ id, members }], students = [{ studentNo, number, sex }] → { 팀 id: {x, y} } (%)
+ */
+export function autoSpots(teams, students) {
+  const by = Object.fromEntries(students.map((s) => [s.studentNo, s]));
+  const minNo = (t) => Math.min(...t.members.map((no) => by[no]?.number ?? 999));
+  const sexOf = (t) => { const k = new Set(t.members.map((no) => by[no]?.sex || '')); return k.size === 1 ? [...k][0] : ''; };
+  const sorted = (sex) => teams.filter((t) => (sex === '기타' ? !['남', '여'].includes(sexOf(t)) : sexOf(t) === sex)).sort((a, b) => minNo(a) - minNo(b));
+  const groups = [sorted('남'), sorted('여'), sorted('기타')].filter((g) => g.length);
+  const n = teams.length, R = n <= 9 ? 3 : n <= 16 ? 4 : 5;
+  const cols = [];
+  for (const g of groups) for (let i = 0; i < g.length; i += R) cols.push(g.slice(i, i + R));   // 성별이 바뀌면 새 줄
+  const step = cols.length > 1 ? Math.min(20, 70 / (cols.length - 1)) : 0;
+  const out = {};
+  cols.forEach((col, k) => col.forEach((t, r) => { out[t.id] = { x: Math.round(85 - k * step), y: Math.round(((r + 0.5) / R) * 80 + 10) }; }));
+  return out;
+}

@@ -3,6 +3,7 @@ import { wodState, wodCheck } from '../lib/api';
 import { clsLabel } from '../lib/design';
 import { wodInfo, stepAt, progressText, progressRatio, roundsDone, rankTeams, boardFor, mmss, teamExtra, WOD_POLL_MS } from '../lib/wod';
 import { useToast, useHeaderHeight } from './ui';
+import WodMap from './WodMap';
 
 let audio = null;
 function beep(freq = 880, len = 0.12) {
@@ -47,11 +48,11 @@ export function makeDemoApi(program, title, steps, limitSec) {
   const snap = () => {
     const now = Date.now(), el = d.startedAt ? (d.endedAt || now) - d.startedAt : -1;
     const over = d.startedAt && limitSec && now > d.startedAt + limitSec * 1000;
-    const teams = [{ id: 1, members: ['a', 'b'], names: ['나', '내 짝'], done: d.done, lastMs: d.marks.at(-1) ?? null, finMs: d.fin },
+    const teams = [{ id: 1, members: ['a', 'b'], names: ['나', '내 짝'], done: d.done, lastMs: d.marks.at(-1) ?? null, finMs: d.fin, pos: { x: 85, y: 23 } },
       ...others.map(([a, b, pace], i) => {
         let n = el > 0 ? Math.floor(el / (pace * 1000)) : 0;
         if (steps) n = Math.min(steps, n);
-        return { id: i + 2, members: ['x', 'y'], names: [a, b], done: n, lastMs: n ? n * pace * 1000 : null, finMs: steps && n >= steps ? steps * pace * 1000 : null };
+        return { id: i + 2, members: ['x', 'y'], names: [a, b], pos: { x: 85 - Math.floor((i + 1) / 3) * 25, y: 23 + ((i + 1) % 3) * 27 }, done: n, lastMs: n ? n * pace * 1000 : null, finMs: steps && n >= steps ? steps * pace * 1000 : null };
       })];
     return { now: new Date(now).toISOString(), phase: !d.startedAt ? 'wait' : d.endedAt || over ? 'end' : 'run', title, program, steps, limitSec,
       startedAt: d.startedAt ? new Date(d.startedAt).toISOString() : null, endedAt: d.endedAt ? new Date(d.endedAt).toISOString() : null, teamId: 1, teams };
@@ -213,6 +214,12 @@ export default function WodApp({ student, onLogout, onHome, api = REAL_API, demo
           </div>
         )}
 
+        {phase === 'wait' && team?.pos && (
+          <div className="card" id="wodMyspot">
+            <h3 style={{ marginTop: 0 }}>우리 자리 <span className="muted">주황색 동그라미로 가요</span></h3>
+            <WodMap teams={st.teams} myId={st.teamId} small />
+          </div>
+        )}
         {team && phase === 'run' && !finished && (
           <div className="wod-now" id="wodNow">
             <small>{cur?.round ? `${cur.round}라운드` : cur?.tag || '지금 할 것'}</small>

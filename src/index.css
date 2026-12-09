@@ -696,3 +696,20 @@ select.inp.attend-sel { width: auto; flex: none; min-height: 34px; padding: 4px 
 .wod-hist-t { border: 0; background: none; font: inherit; cursor: pointer; text-align: left; padding: 4px 0; color: inherit; }
 .wod-hist-body { margin-top: 6px; }
 .preview-bg .wod-demo { width: 100%; overflow-y: auto; }
+/* 수행 3차: 자리 배치 */
+.wod-map { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 560px; background: #f7f3e8; border: 3px solid #8a7a5c; border-radius: 10px; margin-top: 10px; overflow: hidden; touch-action: none; user-select: none; }
+.wod-map.small { max-height: 300px; }
+.wod-map-door { position: absolute; left: 0; top: 50%; transform: translateY(-50%); background: #8a7a5c; color: #fff; font-weight: 800; font-size: 13px; text-align: center; padding: 10px 5px; border-radius: 0 8px 8px 0; line-height: 1.3; }
+.wod-map-stage { position: absolute; right: 0; top: 12%; bottom: 12%; width: 34px; background: #5b4a8a; color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; letter-spacing: 6px; border-radius: 8px 0 0 8px; }
+.wod-spot { position: absolute; transform: translate(-50%, -50%); min-width: 64px; max-width: 120px; padding: 6px 8px; border-radius: 14px; background: #fff; border: 2px solid var(--border-color); text-align: center; line-height: 1.2; box-shadow: var(--shadow-sm); }
+.wod-spot b { display: block; font-size: 15px; }
+.wod-spot small { display: block; font-size: 11px; color: var(--body-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wod-spot.m { border-color: #6f95ee; background: #eef3ff; }
+.wod-spot.f { border-color: #ea85ab; background: #fff0f5; }
+.wod-spot.mine { background: var(--accent); border-color: #b9551a; color: #fff; z-index: 2; }
+.wod-spot.mine small { color: #fff; }
+.wod-map.edit .wod-spot { cursor: grab; }
+.wod-spot.drag { cursor: grabbing; z-index: 3; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); }
+.wod-map.small .wod-spot { min-width: 44px; padding: 3px 6px; }
+.wod-map.small .wod-spot small { display: none; }
+.wod-map.small .wod-spot.mine small { display: block; }

@@ -1978,3 +1978,52 @@ end;
 $$;
 grant execute on function admin_wod_history_delete(bigint) to anon, authenticated;
 
+
+-- ══════════════════════════════════════════════════════════════════════
+-- 프로그램 수행 3차 (2026-12-09): 팀 자리 배치 (왼쪽 문 · 오른쪽 단상)
+-- 「프로그램_수행」 → 「수행_기록저장」 SQL 다음에 실행해요. (다시 실행해도 안전)
+-- ══════════════════════════════════════════════════════════════════════
+
+-- 자리: pos = {x, y} (네모 안 위치 %, x 0 = 문 쪽 · 100 = 단상 쪽)
+alter table wod_teams add column if not exists pos jsonb;
+
+create or replace function wod_team_list(p_class text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'members', to_jsonb(t.members),
+    'names', (select coalesce(jsonb_agg(r.name order by r.number), '[]'::jsonb) from roster r where r.student_no = any(t.members)),
+    'done', t.done, 'lastMs', case when t.done > 0 then t.marks[array_length(t.marks, 1)] end,
+    'finMs', t.finished_ms, 'seenAt', t.seen_at, 'pos', t.pos) order by t.id), '[]'::jsonb)
+  from wod_teams t where t.class_name = p_class
+$$;
+revoke execute on function wod_team_list(text) from public, anon, authenticated;
+
+create or replace function wod_team_full(p_class text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'members', to_jsonb(t.members),
+    'names', (select coalesce(jsonb_agg(r.name order by r.number), '[]'::jsonb) from roster r where r.student_no = any(t.members)),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('no', r.student_no, 'number', r.number, 'name', r.name) order by r.number), '[]'::jsonb)
+               from roster r where r.student_no = any(t.members)),
+    'done', t.done, 'lastMs', case when t.done > 0 then t.marks[array_length(t.marks, 1)] end,
+    'finMs', t.finished_ms, 'seenAt', t.seen_at, 'marks', to_jsonb(t.marks), 'flags', t.flags, 'pos', t.pos) order by t.id), '[]'::jsonb)
+  from wod_teams t where t.class_name = p_class
+$$;
+revoke execute on function wod_team_full(text) from public, anon, authenticated;
+
+-- 선생님: 자리 저장. p_spots = {"팀 id": {"x": 80, "y": 20}, …} (적힌 팀만 바꿈)
+create or replace function admin_wod_spots(p_class text, p_spots jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  if jsonb_typeof(p_spots) <> 'object' then raise exception '자리 내용이 올바르지 않아요'; end if;
+  update wod_teams t set pos = jsonb_build_object(
+      'x', least(100, greatest(0, (s.value ->> 'x')::numeric)), 'y', least(100, greatest(0, (s.value ->> 'y')::numeric)))
+  from jsonb_each(p_spots) s
+  where t.class_name = p_class and t.id::text = s.key and jsonb_typeof(s.value) = 'object'
+    and (s.value ->> 'x') ~ '^-?[0-9.]+$' and (s.value ->> 'y') ~ '^-?[0-9.]+$';
+  return admin_wod_live(p_class);
+end;
+$$;
+grant execute on function admin_wod_spots(text, jsonb) to anon, authenticated;
+

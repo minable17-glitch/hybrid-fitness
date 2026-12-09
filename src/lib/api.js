@@ -163,3 +163,4 @@ export const adminWodControl = (cls, action) => rpc('admin_wod_control', { p_cla
 export const adminWodFlag = (teamId, studentNo, n) => rpc('admin_wod_flag', { p_team: teamId, p_student_no: studentNo, p_n: n });
 export const adminWodHistory = (cls) => rpc('admin_wod_history', { p_class: cls });
 export const adminWodHistoryDelete = (id) => rpc('admin_wod_history_delete', { p_id: id });
+export const adminWodSpots = (cls, spots) => rpc('admin_wod_spots', { p_class: cls, p_spots: spots });

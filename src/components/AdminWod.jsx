@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete } from '../lib/api';
+import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
-import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
+import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
 import { clsLabel } from '../lib/design';
 import { NumStep } from './ProgramParts';
 import { Modal, useToast } from './ui';
 import WodApp, { BoardRow, makeDemoApi } from './WodApp';
+import WodMap from './WodMap';
 
 /** 서버 시각 기준 '지금' */
 function useServerNow(serverNow) {
@@ -192,7 +193,12 @@ function PairEditor({ cls, data, locked, onSaved, showToast }) {
   const removeFromTeam = (no) => setTeams((ts) => ts.map((t) => t.filter((x) => x !== no)).filter((t) => t.length));
   async function save() {
     setBusy(true);
-    try { onSaved(await adminWodTeams(cls, teams)); showToast(`짝 ${teams.length}팀을 저장했어요`); } catch (e) { showToast(e.message); } finally { setBusy(false); }
+    try {
+      const d = await adminWodTeams(cls, teams);
+      // 자리도 번호 순으로 자동 배치 (남학생 단상 쪽, 여학생 문 쪽)
+      try { const l = await adminWodSpots(cls, autoSpots(d.teams, d.students)); d.teams = l.teams; } catch { /* 자리 SQL 전이면 자리 없이 */ }
+      onSaved(d); showToast(`짝 ${teams.length}팀을 저장하고 자리를 배치했어요`);
+    } catch (e) { showToast(e.message); } finally { setBusy(false); }
   }
   const chip = (no) => {
     const s = byNo[no]; if (!s) return null;
@@ -247,6 +253,30 @@ function PairEditor({ cls, data, locked, onSaved, showToast }) {
   );
 }
 
+/* ── 자리 배치 ── */
+function SpotEditor({ cls, teams, students, onTeams, showToast }) {
+  const by = useMemo(() => Object.fromEntries(students.map((s) => [s.studentNo, s])), [students]);
+  const tone = (t) => { const k = new Set(t.members.map((no) => by[no]?.sex || '')); return k.size > 1 ? '' : k.has('남') ? 'm' : k.has('여') ? 'f' : ''; };
+  const save = async (spots, msg) => {
+    onTeams((ts) => ts.map((t) => (spots[t.id] ? { ...t, pos: spots[t.id] } : t)));
+    try { const l = await adminWodSpots(cls, spots); onTeams(() => l.teams); if (msg) showToast(msg); }
+    catch (e) { showToast(/function|does not exist|schema cache|column/i.test(e.message) ? '「수행_자리배치」 SQL을 먼저 실행해 주세요' : e.message); }
+  };
+  if (!teams.length) return null;
+  const none = !teams.some((t) => t.pos);
+  return (
+    <div className="card" id="wodSpots">
+      <div className="row between">
+        <h3 style={{ margin: 0 }}>③ 자리 배치 <span className="muted">파랑 = 남학생 팀(단상 쪽) · 분홍 = 여학생 팀(문 쪽) · 동그라미를 끌어서 옮겨요</span></h3>
+        <button type="button" className="btn btn-outline" id="wodSpotAuto" onClick={() => save(autoSpots(teams, students), '번호 순으로 다시 배치했어요')}>↺ 번호 순 자동 배치</button>
+      </div>
+      {none ? <p className="muted">「번호 순 자동 배치」를 누르면 자리가 정해져요.</p>
+        : <WodMap teams={teams} tone={tone} onMove={(id, pos) => save({ [id]: pos })} />}
+      <p className="muted" style={{ marginBottom: 0 }}>학생 화면에도 같은 그림이 나오고, 자기 팀 자리가 주황색으로 보여요.</p>
+    </div>
+  );
+}
+
 /** 결과 엑셀: 팀 순위 + 학생별(선생님 체크) */
 async function exportResult(XLSX, info, teams, name) {
   const ranked = rankTeams(teams || []);
@@ -271,7 +301,7 @@ function History({ cls, stamp, showToast }) {
   if (!list) return null;
   return (
     <div className="card" id="wodHistory">
-      <h3 style={{ marginTop: 0 }}>④ 지난 기록 <span className="muted">끝내거나 다시 시작하면 저절로 저장돼요 · 최근 {list.length}번</span></h3>
+      <h3 style={{ marginTop: 0 }}>⑤ 지난 기록 <span className="muted">끝내거나 다시 시작하면 저절로 저장돼요 · 최근 {list.length}번</span></h3>
       {!list.length && <p className="muted">아직 저장된 기록이 없어요.</p>}
       {list.map((r) => {
         const info = Object.keys(r.program || {}).length ? wodInfo(r.program) : null, ranked = rankTeams(r.teams || []);
@@ -340,7 +370,7 @@ function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onPre
   return (
     <div className="card wod-live" id="wodLive" ref={boardRef}>
       <div className="row between">
-        <h3 style={{ margin: 0 }}>③ 진행 <span className="muted">{phase === 'wait' ? '시작 전' : phase === 'run' ? (counting ? '출발 대기' : '진행 중') : '끝남'} · {ranked.length}팀{phase !== 'wait' && info?.total ? ` · 완주 ${fin}팀` : ''}</span></h3>
+        <h3 style={{ margin: 0 }}>④ 진행 <span className="muted">{phase === 'wait' ? '시작 전' : phase === 'run' ? (counting ? '출발 대기' : '진행 중') : '끝남'} · {ranked.length}팀{phase !== 'wait' && info?.total ? ` · 완주 ${fin}팀` : ''}</span></h3>
         <div className="row">
           {phase === 'wait' && <button type="button" className="btn btn-primary" id="wodStart" disabled={busy || !canStart} onClick={() => setConfirm('start')}>▶ 시작</button>}
           {phase === 'run' && <button type="button" className="btn btn-danger" id="wodEnd" disabled={busy} onClick={() => setConfirm('end')}>■ 끝내기</button>}
@@ -435,6 +465,8 @@ export default function AdminWod({ cls }) {
       {live.phase !== 'wait' && board}
       <ProgramEditor key={`p-${cls}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
       <PairEditor key={`t-${cls}-${data.teams.map((t) => t.id).join(',')}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
+      <SpotEditor cls={cls} teams={live.teams} students={data.students} showToast={showToast}
+        onTeams={(fn) => setLive((l) => l && { ...l, teams: fn(l.teams) })} />
       {live.phase === 'wait' && board}
       <History cls={cls} stamp={`${live.results ?? ''}-${live.phase}-${live.startedAt}`} showToast={showToast} />
       {preview && info && <Preview cls={cls} data={data} info={info} onClose={() => setPreview(false)} />}
