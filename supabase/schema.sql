@@ -1784,3 +1784,197 @@ end;
 $$;
 grant execute on function admin_wod_control(text, text) to anon, authenticated;
 
+
+-- ══════════════════════════════════════════════════════════════════════
+-- 프로그램 수행 2차 (2026-12-09): 지난 기록 저장 · 선생님 체크 칸(학생마다 10칸)
+-- 「프로그램_수행」 SQL 을 먼저 실행한 뒤에 실행해요. (다시 실행해도 안전)
+-- ══════════════════════════════════════════════════════════════════════
+
+-- 선생님 체크: flags = {학번: 체크한 칸 수(0~10)}
+alter table wod_teams add column if not exists flags jsonb not null default '{}';
+
+-- 지난 기록: 한 번 수행할 때마다 한 줄 (반 + 출발 시각). teams = 그때 팀별 결과
+create table if not exists wod_results (
+  id bigint generated always as identity primary key,
+  class_name text not null,
+  started_at timestamptz not null,
+  ended_at timestamptz,
+  title text not null default '',
+  program jsonb not null default '{}',
+  steps int not null default 0,
+  limit_sec int,
+  teams jsonb not null default '[]',
+  saved_at timestamptz not null default now(),
+  unique (class_name, started_at)
+);
+alter table wod_results enable row level security;
+
+-- 선생님용 팀 목록: 팀원(번호 순)·체크한 때·선생님 체크까지
+create or replace function wod_team_full(p_class text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'members', to_jsonb(t.members),
+    'names', (select coalesce(jsonb_agg(r.name order by r.number), '[]'::jsonb) from roster r where r.student_no = any(t.members)),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('no', r.student_no, 'number', r.number, 'name', r.name) order by r.number), '[]'::jsonb)
+               from roster r where r.student_no = any(t.members)),
+    'done', t.done, 'lastMs', case when t.done > 0 then t.marks[array_length(t.marks, 1)] end,
+    'finMs', t.finished_ms, 'seenAt', t.seen_at, 'marks', to_jsonb(t.marks), 'flags', t.flags) order by t.id), '[]'::jsonb)
+  from wod_teams t where t.class_name = p_class
+$$;
+revoke execute on function wod_team_full(text) from public, anon, authenticated;
+
+-- 지금 수행을 지난 기록에 남김 (출발한 적이 있을 때만. 같은 수행은 덮어씀)
+create or replace function wod_archive(p_class text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  c wod_class%rowtype;
+begin
+  select * into c from wod_class where class_name = p_class;
+  if not found or c.started_at is null or c.started_at > now() then return; end if;
+  if not exists (select 1 from wod_teams where class_name = p_class) then return; end if;
+  insert into wod_results (class_name, started_at, ended_at, title, program, steps, limit_sec, teams, saved_at)
+  values (p_class, c.started_at,
+    coalesce(c.ended_at, case when c.limit_sec is not null then least(now(), c.started_at + make_interval(secs => c.limit_sec)) else now() end),
+    c.title, c.program, c.steps, c.limit_sec, wod_team_full(p_class), now())
+  on conflict (class_name, started_at) do update set ended_at = excluded.ended_at, title = excluded.title, program = excluded.program,
+    steps = excluded.steps, limit_sec = excluded.limit_sec, teams = excluded.teams, saved_at = now();
+end;
+$$;
+revoke execute on function wod_archive(text) from public, anon, authenticated;
+
+create or replace function admin_wod_get(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c wod_class%rowtype;
+begin
+  perform assert_teacher();
+  select * into c from wod_class where class_name = p_class;
+  return jsonb_build_object(
+    'now', now(), 'phase', wod_phase(p_class), 'title', coalesce(c.title, ''), 'program', coalesce(c.program, '{}'::jsonb),
+    'steps', coalesce(c.steps, 0), 'limitSec', c.limit_sec, 'startedAt', c.started_at, 'endedAt', c.ended_at,
+    'teams', wod_team_full(p_class),
+    'students', coalesce((
+      select jsonb_agg(jsonb_build_object('studentNo', r.student_no, 'number', r.number, 'name', r.name, 'sex', r.sex,
+        'runSec', r.run_sec, 'vals', coalesce(m.vals, '{}'::jsonb), 'hasDesign', g.student_no is not null) order by r.number, r.student_no)
+      from roster r left join measures m on m.student_no = r.student_no left join designs g on g.student_no = r.student_no
+      where r.class_name = p_class), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_wod_get(text) to anon, authenticated;
+
+-- 선생님: 실시간 현황. 시간 제한으로 저절로 끝난 수행은 여기서 지난 기록에 남김
+create or replace function admin_wod_live(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  c wod_class%rowtype;
+  v_phase text := wod_phase(p_class);
+begin
+  perform assert_teacher();
+  select * into c from wod_class where class_name = p_class;
+  if v_phase = 'end' and not exists (select 1 from wod_results where class_name = p_class and started_at = c.started_at) then
+    perform wod_archive(p_class);
+  end if;
+  return jsonb_build_object(
+    'now', now(), 'phase', v_phase, 'steps', coalesce(c.steps, 0), 'limitSec', c.limit_sec,
+    'startedAt', c.started_at, 'endedAt', c.ended_at, 'teams', wod_team_full(p_class),
+    'results', (select count(*) from wod_results where class_name = p_class));
+end;
+$$;
+grant execute on function admin_wod_live(text) to anon, authenticated;
+
+create or replace function admin_wod_teams(p_class text, p_teams jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  tm jsonb;
+  v_m text[];
+  v_all text[] := '{}';
+begin
+  perform assert_teacher();
+  if wod_phase(p_class) = 'run' then raise exception '진행 중에는 짝을 바꿀 수 없어요. 먼저 끝내 주세요'; end if;
+  if jsonb_typeof(p_teams) <> 'array' then raise exception '짝 목록이 올바르지 않아요'; end if;
+  for tm in select * from jsonb_array_elements(p_teams) loop
+    select coalesce(array_agg(x), '{}') into v_m from jsonb_array_elements_text(tm) x;
+    if array_length(v_m, 1) is null then continue; end if;
+    if array_length(v_m, 1) > 6 then raise exception '한 팀은 6명까지예요'; end if;
+    if exists (select 1 from unnest(v_m) x where x = any(v_all)) then raise exception '한 학생이 두 팀에 들어 있어요'; end if;
+    if exists (select 1 from unnest(v_m) x where not exists (select 1 from roster r where r.student_no = x and r.class_name = p_class)) then
+      raise exception '이 반 명렬표에 없는 학번이 있어요';
+    end if;
+    v_all := v_all || v_m;
+  end loop;
+  perform wod_archive(p_class);   -- 지난 수행은 기록에 남기고
+  update wod_class set started_at = null, ended_at = null where class_name = p_class;
+  delete from wod_teams where class_name = p_class;
+  insert into wod_teams (class_name, members)
+  select p_class, (select array_agg(x) from jsonb_array_elements_text(e.value) x)
+  from jsonb_array_elements(p_teams) with ordinality e where jsonb_array_length(e.value) > 0 order by e.ordinality;
+  return admin_wod_get(p_class);
+end;
+$$;
+grant execute on function admin_wod_teams(text, jsonb) to anon, authenticated;
+
+-- 선생님: 시작 / 끝내기 / 처음으로(지난 기록은 남음)
+create or replace function admin_wod_control(p_class text, p_action text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  if p_action = 'start' then
+    if not exists (select 1 from wod_class where class_name = p_class and program <> '{}'::jsonb) then raise exception '프로그램을 먼저 저장해 주세요'; end if;
+    if not exists (select 1 from wod_teams where class_name = p_class) then raise exception '짝을 먼저 정해 주세요'; end if;
+    perform wod_archive(p_class);
+    update wod_teams set done = 0, marks = '{}', finished_ms = null, flags = '{}', updated_at = now() where class_name = p_class;
+    update wod_class set started_at = now() + interval '10 seconds', ended_at = null where class_name = p_class;
+  elsif p_action = 'end' then
+    update wod_class set ended_at = now() where class_name = p_class and started_at is not null and ended_at is null;
+    perform wod_archive(p_class);
+  elsif p_action = 'reset' then
+    perform wod_archive(p_class);
+    update wod_teams set done = 0, marks = '{}', finished_ms = null, flags = '{}', updated_at = now() where class_name = p_class;
+    update wod_class set started_at = null, ended_at = null where class_name = p_class;
+  else
+    raise exception '알 수 없는 동작이에요';
+  end if;
+  return admin_wod_live(p_class);
+end;
+$$;
+grant execute on function admin_wod_control(text, text) to anon, authenticated;
+
+-- 선생님: 학생 체크 칸 (0~10)
+create or replace function admin_wod_flag(p_team bigint, p_student_no text, p_n int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_class text;
+begin
+  perform assert_teacher();
+  update wod_teams set flags = case when coalesce(p_n, 0) <= 0 then flags - p_student_no
+                                    else jsonb_set(flags, array[p_student_no], to_jsonb(least(10, p_n))) end
+  where id = p_team and p_student_no = any(members) returning class_name into v_class;
+  if v_class is null then raise exception '팀을 찾을 수 없어요. 새로고침해 주세요'; end if;
+  if wod_phase(v_class) = 'end' then perform wod_archive(v_class); end if;
+  return admin_wod_live(v_class);
+end;
+$$;
+grant execute on function admin_wod_flag(bigint, text, int) to anon, authenticated;
+
+-- 선생님: 지난 기록 (최근 40번)
+create or replace function admin_wod_history(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  return coalesce((
+    select jsonb_agg(to_jsonb(x) order by x."startedAt" desc) from (
+      select id, started_at as "startedAt", ended_at as "endedAt", title, program, steps, limit_sec as "limitSec", teams
+      from wod_results where class_name = p_class order by started_at desc limit 40) x), '[]'::jsonb);
+end;
+$$;
+grant execute on function admin_wod_history(text) to anon, authenticated;
+
+create or replace function admin_wod_history_delete(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  delete from wod_results where id = p_id;
+end;
+$$;
+grant execute on function admin_wod_history_delete(bigint) to anon, authenticated;
+

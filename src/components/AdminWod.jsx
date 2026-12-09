@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail } from '../lib/api';
+import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
-import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, WOD_POLL_MS, WOD_MOVE_MAX } from '../lib/wod';
+import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
 import { clsLabel } from '../lib/design';
 import { NumStep } from './ProgramParts';
 import { Modal, useToast } from './ui';
-import { BoardRow } from './WodApp';
+import WodApp, { BoardRow, makeDemoApi } from './WodApp';
 
 /** 서버 시각 기준 '지금' */
 function useServerNow(serverNow) {
@@ -128,6 +128,14 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
         </div>
       )}
 
+      {F.amounts && (
+        <div className="field">
+          <label htmlFor="wodTrio">3명 팀은 동작마다 더하기 <span className="muted">(개 · 0이면 안 더해요)</span></label>
+          <div className="row"><input id="wodTrio" type="number" inputMode="numeric" min={0} max={50} style={{ width: 100 }} value={g.trioPlus ?? trioPlusOf(g)} disabled={locked}
+            onChange={(e) => set({ trioPlus: e.target.value === '' ? '' : Number(e.target.value) })} />
+            <span className="muted">3명 팀 학생 화면에는 횟수가 자동으로 더해져 나와요. 예: 스쿼트 10회 → {10 + trioPlusOf(g)}회 (초 동작·달리기는 그대로)</span></div>
+        </div>
+      )}
       <div className="wod-preview" id="wodPreview">
         <b>학생이 체크할 칸 {info.total ? `${info.total}개` : '(시간 끝까지 반복)'}</b>
         <span className="muted"> · {info.name}{info.rounds ? ` ${info.rounds}라운드` : ''}{info.limitSec ? ` · 제한 ${Math.round(info.limitSec / 60)}분` : ''} · 예상 약 {Math.max(1, Math.round(info.estSec / 60))}분</span>
@@ -232,15 +240,82 @@ function PairEditor({ cls, data, locked, onSaved, showToast }) {
         </details>
       )}
       <div className="row end" style={{ marginTop: 10 }}>
-        {dirty && !locked && <span className="muted">아직 저장 안 됨 · 저장하면 지난 수행 기록은 지워져요</span>}
+        {dirty && !locked && <span className="muted">아직 저장 안 됨 · 저장하면 진행판은 처음으로 돌아가요(지난 기록은 남아요)</span>}
         <button type="button" className="btn btn-primary" id="wodPairSave" disabled={locked || busy || !dirty || !teams.length} onClick={save}>짝 저장</button>
       </div>
     </div>
   );
 }
 
+/** 결과 엑셀: 팀 순위 + 학생별(선생님 체크) */
+async function exportResult(XLSX, info, teams, name) {
+  const ranked = rankTeams(teams || []);
+  const rows = [['순위', '팀', '인원', '완료 칸', '어디까지', '기록'], ...ranked.map((t) => [t.rank, t.names.join(' · '), t.members.length, t.done,
+    t.finMs != null ? '완주' : info ? progressTextSafe(info, t.done) : '', t.finMs != null ? mmss(t.finMs) : t.lastMs != null ? `${mmss(t.lastMs)} (마지막 체크)` : ''])];
+  const per = [['번호', '이름', '팀 순위', '팀', '완료 칸', '기록', '선생님 체크'], ...ranked.flatMap((t) => (t.people || []).map((p) => [p.number, p.name, t.rank, t.names.join(' · '), t.done,
+    t.finMs != null ? mmss(t.finMs) : '', Number(t.flags?.[p.no]) || 0])).sort((a, b) => a[0] - b[0])];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '팀 결과');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(per), '학생별');
+  XLSX.writeFile(wb, `${name}.xlsx`);
+}
+
+/* ── ④ 지난 기록 ── */
+function History({ cls, stamp, showToast }) {
+  const [list, setList] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [del, setDel] = useState(null);
+  const load = () => adminWodHistory(cls).then(setList).catch(() => setList([]));
+  useEffect(() => { void load(); }, [cls, stamp]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const when = (t) => new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  if (!list) return null;
+  return (
+    <div className="card" id="wodHistory">
+      <h3 style={{ marginTop: 0 }}>④ 지난 기록 <span className="muted">끝내거나 다시 시작하면 저절로 저장돼요 · 최근 {list.length}번</span></h3>
+      {!list.length && <p className="muted">아직 저장된 기록이 없어요.</p>}
+      {list.map((r) => {
+        const info = Object.keys(r.program || {}).length ? wodInfo(r.program) : null, ranked = rankTeams(r.teams || []);
+        return (
+          <div key={r.id} className="wod-hist" data-wod-hist={r.id}>
+            <div className="row between">
+              <button type="button" className="wod-hist-t" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? '▾' : '▸'} <b>{when(r.startedAt)}</b> {r.title || info?.name} <span className="muted">· {ranked.length}팀{info?.total ? ` · 완주 ${ranked.filter((t) => t.finMs != null).length}팀` : ''}</span></button>
+              <span className="row">
+                <button type="button" className="btn btn-outline btn-sm" onClick={async () => exportResult(await import('xlsx'), info, r.teams, `프로그램수행_${clsLabel(cls)}_${new Date(r.startedAt).toLocaleDateString('ko-KR').replace(/[. ]+/g, '-').replace(/-$/, '')}`)}>내려받기</button>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setDel(r)}>지우기</button>
+              </span>
+            </div>
+            {open === r.id && info && <div className="wod-hist-body">{ranked.map((t) => (
+              <div key={t.id} className="wod-trow"><BoardRow t={t} info={info} />
+                <span className="wod-tinfo"><small className="muted">{(t.people || []).filter((p) => Number(t.flags?.[p.no]) > 0).map((p) => `${p.name} 체크 ${t.flags[p.no]}`).join(' · ')}</small></span></div>
+            ))}</div>}
+          </div>
+        );
+      })}
+      {del && (
+        <Modal title="이 기록을 지울까요?" onClose={() => setDel(null)} buttons={[{ label: '취소', cls: 'btn-outline', onClick: () => setDel(null) },
+          { label: '지우기', cls: 'btn-danger', id: 'wodHistDelOk', onClick: async () => { const id = del.id; setDel(null); try { await adminWodHistoryDelete(id); await load(); showToast('지웠어요'); } catch (e) { showToast(e.message); } } }]}>
+          <p>{when(del.startedAt)} {del.title} 기록을 지워요. 되돌릴 수 없어요.</p>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** 학생 화면 미리보기 — 선생님이 화면을 보여 주며 설명할 때. 서버에는 아무것도 저장하지 않음 */
+function Preview({ cls, data, info, onClose }) {
+  const api = useMemo(() => makeDemoApi(data.program, data.title, info.total, info.limitSec), [data, info]);
+  const [, force] = useState(0);
+  const btn = (label, fn, id) => <button className="hbtn" type="button" id={id} onClick={() => { fn(); force((x) => x + 1); }}>{label}</button>;
+  return (
+    <div className="preview-bg" id="wodPreviewScreen">
+      <WodApp student={{ className: cls, number: 1, name: '학생 화면 미리보기' }} api={api}
+        demo={<>{btn('▶ 시작', api.start, 'wodDemoStart')}{btn('■ 끝내기', api.end, 'wodDemoEnd')}{btn('처음으로', api.reset, 'wodDemoReset')}<button className="hbtn" type="button" id="wodDemoClose" onClick={onClose}>✕ 닫기</button></>} />
+    </div>
+  );
+}
+
 /* ── ③ 진행 · 실시간 현황 ── */
-function LiveBoard({ cls, live, info, hasProgram, onControl, busy }) {
+function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onPreview, busy }) {
   const now = useServerNow(live.now);
   const [confirm, setConfirm] = useState(null);
   const boardRef = useRef(null);
@@ -259,10 +334,7 @@ function LiveBoard({ cls, live, info, hasProgram, onControl, busy }) {
 
   async function download() {
     const XLSX = await import('xlsx');
-    const rows = [['순위', '팀', '완료 칸', '어디까지', '기록'], ...ranked.map((t) => [t.rank, t.names.join(' · '), t.done, t.finMs != null ? '완주' : info ? progressTextSafe(info, t.done) : '', t.finMs != null ? mmss(t.finMs) : t.lastMs != null ? `${mmss(t.lastMs)} (마지막 체크)` : ''])];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '수행 결과');
-    XLSX.writeFile(wb, `프로그램수행_${clsLabel(cls)}.xlsx`);
+    await exportResult(XLSX, info, live.teams, `프로그램수행_${clsLabel(cls)}`);
   }
 
   return (
@@ -273,8 +345,9 @@ function LiveBoard({ cls, live, info, hasProgram, onControl, busy }) {
           {phase === 'wait' && <button type="button" className="btn btn-primary" id="wodStart" disabled={busy || !canStart} onClick={() => setConfirm('start')}>▶ 시작</button>}
           {phase === 'run' && <button type="button" className="btn btn-danger" id="wodEnd" disabled={busy} onClick={() => setConfirm('end')}>■ 끝내기</button>}
           {phase === 'end' && <button type="button" className="btn btn-primary" id="wodAgain" disabled={busy || !canStart} onClick={() => setConfirm('start')}>▶ 다시 시작</button>}
-          {phase !== 'run' && live.startedAt && <button type="button" className="btn btn-outline" id="wodReset" disabled={busy} onClick={() => setConfirm('reset')}>기록 지우기</button>}
+          {phase !== 'run' && live.startedAt && <button type="button" className="btn btn-outline" id="wodReset" disabled={busy} onClick={() => setConfirm('reset')}>처음으로</button>}
           {phase === 'end' && <button type="button" className="btn btn-outline" onClick={download}>결과 내려받기</button>}
+          <button type="button" className="btn btn-outline" id="wodPreviewBtn" disabled={!hasProgram} onClick={onPreview}>🎬 학생 화면 미리보기</button>
           <button type="button" className="btn btn-outline" id="wodFull" onClick={() => { const el = boardRef.current; if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.().catch(() => {}); }}>⛶ 크게 보기</button>
         </div>
       </div>
@@ -287,21 +360,37 @@ function LiveBoard({ cls, live, info, hasProgram, onControl, busy }) {
             <div key={t.id} className="wod-trow">
               <BoardRow t={t} info={info} big />
               <span className="wod-tinfo">
+                {t.members.length >= 3 && trio > 0 && <small className="wod-trio" data-wod-trio={t.id}>3명 · +{trio}개</small>}
                 {t.finMs == null && t.lastMs != null && <small className="muted">마지막 체크 {mmss(t.lastMs)}</small>}
                 {stale && <small className="wod-warn" data-wod-stale={t.id}>📴 접속 안 함</small>}
               </span>
+              <div className="wod-flags">
+                {(t.people || []).map((p) => {
+                  const n = Number(t.flags?.[p.no]) || 0;
+                  return (
+                    <span key={p.no} className="wod-flag" data-wod-flag={p.no} data-n={n}>
+                      <b>{p.number} {p.name}</b>
+                      {Array.from({ length: WOD_FLAG_MAX }, (_, k) => (
+                        <button key={k} type="button" className={k < n ? 'on' : ''} aria-label={`${p.name} 체크 ${k + 1}`} onClick={() => onFlag(t.id, p.no, n === k + 1 ? k : k + 1)} />
+                      ))}
+                      <em>{n || ''}</em>
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           );
         })}
+        {ranked.length > 0 && <p className="muted" style={{ marginBottom: 0 }}>이름 옆 네모는 선생님 체크 칸이에요(학생에게는 안 보여요). 열심히 하지 않을 때마다 한 칸씩 눌러요. 마지막 칸을 다시 누르면 한 칸 지워져요.</p>}
         {!ranked.length && <p className="muted">아직 팀이 없어요.</p>}
       </div>
       {confirm && (
-        <Modal title={confirm === 'start' ? '시작할까요?' : confirm === 'end' ? '끝낼까요?' : '기록을 지울까요?'} onClose={() => setConfirm(null)}
+        <Modal title={confirm === 'start' ? '시작할까요?' : confirm === 'end' ? '끝낼까요?' : '처음으로 돌릴까요?'} onClose={() => setConfirm(null)}
           buttons={[{ label: '취소', cls: 'btn-outline', onClick: () => setConfirm(null) },
-            { label: confirm === 'start' ? '시작' : confirm === 'end' ? '끝내기' : '지우기', id: 'wodConfirmOk', cls: confirm === 'start' ? 'btn-primary' : 'btn-danger', onClick: () => { const a = confirm; setConfirm(null); onControl(a); } }]}>
-          {confirm === 'start' && <p>10초 뒤 모든 팀의 시계가 같이 출발해요. {live.startedAt ? '지난 기록은 지워져요. ' : ''}학생들이 「프로그램 수행」 화면을 열어 두었는지 확인해 주세요.</p>}
+            { label: confirm === 'start' ? '시작' : confirm === 'end' ? '끝내기' : '처음으로', id: 'wodConfirmOk', cls: confirm === 'start' ? 'btn-primary' : 'btn-danger', onClick: () => { const a = confirm; setConfirm(null); onControl(a); } }]}>
+          {confirm === 'start' && <p>10초 뒤 모든 팀의 시계가 같이 출발해요. {live.startedAt ? '지금 기록은 「지난 기록」에 남고 새로 시작해요. ' : ''}학생들이 「프로그램 수행」 화면을 열어 두었는지 확인해 주세요.</p>}
           {confirm === 'end' && <p>지금 상태로 멈춰요. 학생 화면에서 더 체크할 수 없어요.</p>}
-          {confirm === 'reset' && <p>모든 팀의 체크와 시간을 지우고 시작 전으로 돌려요. 프로그램과 짝은 그대로예요.</p>}
+          {confirm === 'reset' && <p>시작 전으로 돌려요. 지금 기록은 「지난 기록」에 남아요. 프로그램과 짝은 그대로예요.</p>}
         </Modal>
       )}
     </div>
@@ -314,6 +403,7 @@ export default function AdminWod({ cls }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast, showToast] = useToast();
+  const [preview, setPreview] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -330,17 +420,24 @@ export default function AdminWod({ cls }) {
 
   async function control(action) {
     setBusy(true);
-    try { setLive(await adminWodControl(cls, action)); showToast(action === 'start' ? '10초 뒤 출발해요!' : action === 'end' ? '끝냈어요' : '기록을 지웠어요'); }
+    try { setLive(await adminWodControl(cls, action)); showToast(action === 'start' ? '10초 뒤 출발해요!' : action === 'end' ? '끝냈어요. 기록을 저장했어요' : '처음으로 돌렸어요'); }
     catch (e) { showToast(e.message); } finally { setBusy(false); }
   }
 
-  const board = <LiveBoard cls={cls} live={live} info={info} hasProgram={!!info} onControl={control} busy={busy} />;
+  async function flag(teamId, no, n) {
+    setLive((l) => l && { ...l, teams: l.teams.map((t) => (t.id === teamId ? { ...t, flags: { ...t.flags, [no]: n } } : t)) });
+    try { setLive(await adminWodFlag(teamId, no, n)); } catch (e) { showToast(e.message); }
+  }
+  const trio = info ? trioPlusOf(data.program) : 0;
+  const board = <LiveBoard cls={cls} live={live} info={info} trio={FORMATS[info?.format]?.amounts ? trio : 0} hasProgram={!!info} onControl={control} onFlag={flag} onPreview={() => setPreview(true)} busy={busy} />;
   return (
     <div className="stack" id="adminWod">
       {live.phase !== 'wait' && board}
       <ProgramEditor key={`p-${cls}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
       <PairEditor key={`t-${cls}-${data.teams.map((t) => t.id).join(',')}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
       {live.phase === 'wait' && board}
+      <History cls={cls} stamp={`${live.results ?? ''}-${live.phase}-${live.startedAt}`} showToast={showToast} />
+      {preview && info && <Preview cls={cls} data={data} info={info} onClose={() => setPreview(false)} />}
       {toast}
     </div>
   );

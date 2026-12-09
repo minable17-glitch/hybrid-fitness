@@ -160,3 +160,6 @@ export const adminWodLive = (cls) => rpc('admin_wod_live', { p_class: cls });
 export const adminWodSet = (cls, title, program, steps, limit) => rpc('admin_wod_set', { p_class: cls, p_title: title, p_program: program, p_steps: steps, p_limit: limit });
 export const adminWodTeams = (cls, teams) => rpc('admin_wod_teams', { p_class: cls, p_teams: teams });
 export const adminWodControl = (cls, action) => rpc('admin_wod_control', { p_class: cls, p_action: action });
+export const adminWodFlag = (teamId, studentNo, n) => rpc('admin_wod_flag', { p_team: teamId, p_student_no: studentNo, p_n: n });
+export const adminWodHistory = (cls) => rpc('admin_wod_history', { p_class: cls });
+export const adminWodHistoryDelete = (id) => rpc('admin_wod_history_delete', { p_id: id });

@@ -284,3 +284,4 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - 순위(`rankTeams`): 완주(빠른 순) → 많이 한 팀 → 같은 칸이면 먼저 체크한 팀.
 - DB: `wod_class`(반별 프로그램·steps·limit_sec·started_at/ended_at), `wod_teams`(members 학번[], done, marks = 칸마다 출발 뒤 밀리초, finished_ms, seen_at). RPC: `wod_state`, `wod_check(p_from, p_to)`(기기가 아는 칸 수와 다르면 안 바꿈 — 두 기기·오프라인 재전송 보호), `admin_wod_get/live/set/teams/control`. SQL: 프로그램_수행.
 - 기록은 반마다 마지막 한 번만 남는다(다시 시작·짝 저장하면 지워짐). 채점과는 연결 안 됨.
+- **2차 (같은 날)**: ① 지난 기록 — `wod_results`(반 + 출발 시각마다 한 줄, 팀 결과 jsonb). 끝내기·다시 시작·처음으로·짝 저장·시간 제한 종료 때 `wod_archive` 가 저절로 남김. 교사 탭 「④ 지난 기록」에서 보기·내려받기(팀 결과 + 학생별 시트)·지우기. ② 3명 팀은 횟수 동작마다 `program.trioPlus`(기본 10)개 더함 — `wodInfo(program, extra)`, 학생 화면에 더해진 횟수로 보임. ③ 선생님 체크 칸 — 학생마다 10칸(`wod_teams.flags` {학번: n}, `admin_wod_flag`), 학생에게는 안 감(`wod_team_list` 에 없음, 교사용은 `wod_team_full`). ④ 🎬 학생 화면 미리보기 — `makeDemoApi` 가짜 서버로 같은 `WodApp` 을 띄움(저장 안 함, 가짜 팀 5개가 저절로 나아감). SQL: 수행_기록저장.

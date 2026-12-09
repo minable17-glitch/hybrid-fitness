@@ -1,11 +1,16 @@
 // 프로그램 수행 (2026-12-09): 선생님이 정한 프로그램을 짝(팀)이 함께 하면서 한 칸씩 체크한다.
 // 진행표는 설계도와 같은 timeline() 을 쓰고, 휴식 칸은 체크 목록에서 뺀다. (순수 함수)
-import { timeline, formatOf, FORMATS, RUN_WHERE_ALIAS, runIsOn } from './program';
+import { timeline, formatOf, FORMATS, RUN_WHERE_ALIAS, runIsOn, repsOnly } from './program';
 import { MEASURES } from './content';
 
 export const WOD_POLL_MS = 3000;
 export const WOD_COUNTDOWN_SEC = 10;   // 선생님이 '시작'을 누른 뒤 출발까지 (모든 기기가 소식을 받을 시간)
 export const WOD_MOVE_MAX = 10;
+export const WOD_FLAG_MAX = 10;        // 선생님 체크 칸 (학생마다)
+export const TRIO_PLUS_DEF = 10;       // 3명 팀은 동작마다 몇 개 더
+/** 3명(이상) 팀에 더하는 횟수 */
+export const trioPlusOf = (g) => { const v = Math.round(Number(g?.trioPlus)); return g?.trioPlus === '' || g?.trioPlus == null || !Number.isFinite(v) ? TRIO_PLUS_DEF : Math.min(50, Math.max(0, v)); };
+export const teamExtra = (program, team) => ((team?.members?.length || 0) >= 3 ? trioPlusOf(program) : 0);
 
 export const emptyProgram = () => ({
   format: 'fortime', rounds: 3, cap: 15,
@@ -29,8 +34,10 @@ export function normProgram(p) {
  * 칸 = { label, sub, kind: 'work'|'run', round(없으면 null) }
  * total = 전체 칸 수 (0 = 정해진 끝이 없음), limitSec = 시간 제한(없으면 null), rounds = 전체 라운드 수(없으면 null)
  */
-export function wodInfo(program) {
+export function wodInfo(program, extra = 0) {
   const g = normProgram(program);
+  // 3명 팀: 횟수 동작마다 extra 개를 더함 (초 동작·달리기는 그대로)
+  if (extra > 0) g.moves = g.moves.map((m) => ((m.mode === '회' || repsOnly(g.format)) && Number(m.val) > 0 ? { ...m, val: Number(m.val) + extra } : m));
   const tl = timeline(g, null);
   const f = tl.format;
   const where = f !== 'race' && runIsOn(g) ? RUN_WHERE_ALIAS[g.runWhere] || g.runWhere : '';

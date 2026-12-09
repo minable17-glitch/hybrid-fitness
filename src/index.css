@@ -683,3 +683,16 @@ select.inp.attend-sel { width: auto; flex: none; min-height: 34px; padding: 4px 
 .wod-st-wrap { display: inline-flex; align-items: center; gap: 2px; }
 .wod-x { border: 0; background: none; color: var(--body-muted); cursor: pointer; font-size: 12px; padding: 4px; }
 .wod-free { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border-color); }
+/* 수행 2차: 선생님 체크 칸 · 지난 기록 · 미리보기 */
+.wod-trow { grid-template-columns: 1fr 150px; }
+.wod-flags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 6px 8px 50px; border-bottom: 1px solid var(--border-soft); }
+.wod-flag { display: inline-flex; align-items: center; gap: 3px; }
+.wod-flag b { font-size: 14px; margin-right: 4px; min-width: 64px; }
+.wod-flag button { width: 22px; height: 22px; border: 1.5px solid var(--border-color); background: #fff; border-radius: 5px; cursor: pointer; padding: 0; }
+.wod-flag button.on { background: var(--danger); border-color: var(--danger); }
+.wod-flag em { font-style: normal; font-weight: 800; color: var(--danger); min-width: 16px; font-size: 13px; }
+.wod-trio { background: var(--info-soft); color: var(--info); font-weight: 800; border-radius: 99px; padding: 2px 8px; }
+.wod-hist { border-top: 1px solid var(--border-soft); padding: 8px 0; }
+.wod-hist-t { border: 0; background: none; font: inherit; cursor: pointer; text-align: left; padding: 4px 0; color: inherit; }
+.wod-hist-body { margin-top: 6px; }
+.preview-bg .wod-demo { width: 100%; overflow-y: auto; }

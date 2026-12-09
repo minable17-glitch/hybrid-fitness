@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { wodState, wodCheck } from '../lib/api';
 import { clsLabel } from '../lib/design';
-import { wodInfo, stepAt, progressText, progressRatio, roundsDone, rankTeams, boardFor, mmss, WOD_POLL_MS } from '../lib/wod';
+import { wodInfo, stepAt, progressText, progressRatio, roundsDone, rankTeams, boardFor, mmss, teamExtra, WOD_POLL_MS } from '../lib/wod';
 import { useToast, useHeaderHeight } from './ui';
 
 let audio = null;
@@ -35,7 +35,44 @@ export function BoardRow({ t, info, big }) {
  * 프로그램 수행 (학생): 짝이 기기 한 대로 같이 본다.
  * 왼쪽 크게 = 시계 + 지금 할 동작 + '완료' 버튼, 오른쪽 = 순위권 3팀과 내 앞뒤 팀.
  */
-export default function WodApp({ student, onLogout, onHome }) {
+const REAL_API = { state: wodState, check: wodCheck };
+
+/**
+ * 미리보기용 가짜 서버 (선생님이 학생 화면을 보여 주며 설명할 때). 서버에 아무것도 저장하지 않는다.
+ * 우리 팀 + 가짜 팀 5개가 저마다 다른 빠르기로 나아간다.
+ */
+export function makeDemoApi(program, title, steps, limitSec) {
+  const d = { startedAt: null, endedAt: null, done: 0, marks: [], fin: null };
+  const others = [['하늘', '바다', 14], ['구름', '바람', 19], ['나무', '숲', 24], ['별', '달', 31], ['강', '산', 40]];
+  const snap = () => {
+    const now = Date.now(), el = d.startedAt ? (d.endedAt || now) - d.startedAt : -1;
+    const over = d.startedAt && limitSec && now > d.startedAt + limitSec * 1000;
+    const teams = [{ id: 1, members: ['a', 'b'], names: ['나', '내 짝'], done: d.done, lastMs: d.marks.at(-1) ?? null, finMs: d.fin },
+      ...others.map(([a, b, pace], i) => {
+        let n = el > 0 ? Math.floor(el / (pace * 1000)) : 0;
+        if (steps) n = Math.min(steps, n);
+        return { id: i + 2, members: ['x', 'y'], names: [a, b], done: n, lastMs: n ? n * pace * 1000 : null, finMs: steps && n >= steps ? steps * pace * 1000 : null };
+      })];
+    return { now: new Date(now).toISOString(), phase: !d.startedAt ? 'wait' : d.endedAt || over ? 'end' : 'run', title, program, steps, limitSec,
+      startedAt: d.startedAt ? new Date(d.startedAt).toISOString() : null, endedAt: d.endedAt ? new Date(d.endedAt).toISOString() : null, teamId: 1, teams };
+  };
+  return {
+    state: async () => snap(),
+    check: async (from, to) => {
+      if (d.startedAt && Date.now() >= d.startedAt && !d.endedAt && from === d.done) {
+        const ms = Date.now() - d.startedAt, v = steps ? Math.min(steps, Math.max(0, to)) : Math.max(0, to);
+        d.marks = v > d.done ? [...d.marks, ...Array(v - d.done).fill(ms)] : d.marks.slice(0, v);
+        d.done = v; d.fin = steps && v >= steps ? d.fin ?? ms : null;
+      }
+      return snap();
+    },
+    start: () => { Object.assign(d, { startedAt: Date.now() + 5000, endedAt: null, done: 0, marks: [], fin: null }); },
+    end: () => { if (d.startedAt && !d.endedAt) d.endedAt = Date.now(); },
+    reset: () => { Object.assign(d, { startedAt: null, endedAt: null, done: 0, marks: [], fin: null }); },
+  };
+}
+
+export default function WodApp({ student, onLogout, onHome, api = REAL_API, demo = null }) {
   const [st, setSt] = useState(null);
   const [error, setError] = useState('');
   const [want, setWant] = useState(null);   // 아직 서버에 안 간 체크 (칸 수). null = 없음
@@ -55,18 +92,19 @@ export default function WodApp({ student, onLogout, onHome }) {
 
   useEffect(() => {
     let alive = true;
-    const load = () => wodState().then((r) => { if (alive) take(r); }).catch((e) => { if (alive) setError(e.network ? '인터넷 연결을 확인하고 있어요…' : /function|does not exist|schema cache/i.test(e.message) ? '아직 준비 중이에요. 선생님께 알려 주세요.' : e.message); });
+    const load = () => api.state().then((r) => { if (alive) take(r); }).catch((e) => { if (alive) setError(e.network ? '인터넷 연결을 확인하고 있어요…' : /function|does not exist|schema cache/i.test(e.message) ? '아직 준비 중이에요. 선생님께 알려 주세요.' : e.message); });
     void load();
-    const id = setInterval(() => { if (!document.hidden && !sending.current) void load(); }, WOD_POLL_MS);
+    const id = setInterval(() => { if (!document.hidden && !sending.current) void load(); }, demo ? 700 : WOD_POLL_MS);
     const vis = () => { if (!document.hidden) void load(); };
     document.addEventListener('visibilitychange', vis);
     return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', vis); };
-  }, [take]);
+  }, [take, api]);
   useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 250); return () => clearInterval(id); }, []);
 
   const now = () => (clock.current.server ? clock.current.server + (Date.now() - clock.current.local) : Date.now());
-  const info = useMemo(() => (st?.program ? wodInfo(st.program) : null), [JSON.stringify(st?.program || null)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const team = st?.teams?.find((t) => t.id === st.teamId) || null;
+  const extra = st?.program ? teamExtra(st.program, team) : 0;
+  const info = useMemo(() => (st?.program ? wodInfo(st.program, extra) : null), [JSON.stringify(st?.program || null), extra]);   // eslint-disable-line react-hooks/exhaustive-deps
   const startMs = st?.startedAt ? Date.parse(st.startedAt) : null;
   const elapsed = startMs != null ? now() - startMs : null;
   const limitMs = st?.limitSec ? st.limitSec * 1000 : null;
@@ -103,7 +141,7 @@ export default function WodApp({ student, onLogout, onHome }) {
       while (wantRef.current != null) {
         const to = wantRef.current, from = stRef.current?.teams?.find((t) => t.id === stRef.current.teamId)?.done || 0;
         if (to === from) { wantRef.current = null; break; }
-        const r = await wodCheck(from, to);
+        const r = await api.check(from, to);
         take(r); stRef.current = r;
         if (wantRef.current === to) wantRef.current = null;   // 그사이 더 누르지 않았으면 끝 (서버가 안 받았으면 서버 값으로 돌아감)
       }
@@ -111,7 +149,7 @@ export default function WodApp({ student, onLogout, onHome }) {
     } catch (e) {
       if (!e.network) { wantRef.current = null; setWant(null); showToast(e.message); }
     } finally { sending.current = false; }
-  }, [take, showToast]);
+  }, [take, showToast, api]);
   const stRef = useRef(null);
   stRef.current = st;
   useEffect(() => { if (want != null) { const id = setInterval(() => void flush(), 2500); return () => clearInterval(id); } return undefined; }, [want, flush]);
@@ -128,8 +166,10 @@ export default function WodApp({ student, onLogout, onHome }) {
     <div className="app-header" ref={headerRef}>
       <div className="header-row">
         <div className="grow"><h1>프로그램 수행</h1><div className="sub">{clsLabel(student.className)} {student.number}번 {student.name}{team ? ` · 우리 팀: ${team.names.join(' · ')}` : ''}</div></div>
-        {phase !== 'run' && onHome && <button className="hbtn" type="button" onClick={onHome}>처음 화면</button>}
-        {phase !== 'run' && <button className="hbtn" type="button" onClick={() => onLogout()}>로그아웃</button>}
+        {demo ? demo : <>
+          {phase !== 'run' && onHome && <button className="hbtn" type="button" onClick={onHome}>처음 화면</button>}
+          {phase !== 'run' && <button className="hbtn" type="button" onClick={() => onLogout()}>로그아웃</button>}
+        </>}
       </div>
     </div>
   );
@@ -160,6 +200,7 @@ export default function WodApp({ student, onLogout, onHome }) {
 
         {!team && <div className="msg msg-error" id="wodNoTeam">아직 짝이 정해지지 않았어요. 선생님께 알려 주세요.</div>}
 
+        {extra > 0 && <div className="msg" id="wodExtra">우리 팀은 3명이라 동작마다 <b>+{extra}개</b>씩 더 해요. (아래 횟수에 이미 더해져 있어요)</div>}
         {phase === 'wait' && (
           <div className="card" id="wodPlan">
             <h3 style={{ marginTop: 0 }}>{st.title || '오늘의 프로그램'} <span className="muted">· {info.name}{info.rounds ? ` ${info.rounds}라운드` : ''}{info.limitSec ? ` · 제한 ${Math.round(info.limitSec / 60)}분` : ''}</span></h3>
@@ -221,7 +262,7 @@ export default function WodApp({ student, onLogout, onHome }) {
   }
 
   return (
-    <div className="app-shell wide">
+    <div className={`app-shell wide ${demo ? 'wod-demo' : ''}`}>
       {header}
       <div className="app-main">{error && st && want == null ? <div className="msg msg-error">{error}</div> : null}{body}</div>
       {toast}
