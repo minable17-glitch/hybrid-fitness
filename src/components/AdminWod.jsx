@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BUILD_TS } from './UpdateBanner';
 import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots, adminWodAbsent, adminWodPresets, adminWodPresetSave, adminWodPresetDelete } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
 import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, trioModeOf, trioBoost, bumpVal, boostText, TRIO_RATE, autoSpots, presentCount, RACE_RUN, raceRunOf, RACE_ROUNDS, raceRoundsOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
@@ -74,7 +75,8 @@ function ProgramEditor({ cls, data, locked, onSaved, onDirty, showToast }) {
       const p = { ...g, moves: named.map((m, i) => ({ ...m, order: i + 1 })) };
       const inf = wodInfo(p);
       const tt = autoTitle();
-      onSaved(await adminWodSet(cls, tt, p, inf.total, inf.limitSec));
+      // 저장한 선생님 화면의 앱 버전을 같이 적어 둠 → 그보다 예전 버전인 학생 기기는 스스로 새로고침 (순서·칸 수가 기기마다 달라지는 일 방지)
+      onSaved(await adminWodSet(cls, tt, BUILD_TS ? { ...p, ts: BUILD_TS } : p, inf.total, inf.limitSec));
       setG(normProgram(p)); setTitle(tt); setDirty(false);
       let kept = false;
       try { setPresets(await adminWodPresetSave(cls, tt, p)); kept = true; } catch { /* 보관함 SQL 전이면 반에만 저장 */ }

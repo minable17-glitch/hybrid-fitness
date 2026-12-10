@@ -11,7 +11,7 @@ const versionFile = () => ({
 
 // https://vite.dev/config/
 export default defineConfig({
-  define: { __BUILD__: JSON.stringify(BUILD) },
+  define: { __BUILD__: JSON.stringify(BUILD), __BUILD_TS__: String(Date.now()) },
   base: process.env.GH_PAGES ? '/hybrid-fitness/' : '/',
   plugins: [
     react(),

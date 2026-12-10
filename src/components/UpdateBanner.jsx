@@ -3,7 +3,15 @@ import { flushAll } from '../lib/offlineQueue';
 
 /* eslint-disable no-undef */
 export const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
+export const BUILD_TS = typeof __BUILD_TS__ !== 'undefined' ? Number(__BUILD_TS__) : 0;   // 버전 앞뒤 비교용 (숫자)
 /* eslint-enable no-undef */
+
+/** 새 버전을 받아 다시 열기 — 서비스 워커가 새 파일을 받으면 main.jsx 가 알아서 새로고침, 6초 안에 안 되면 그냥 새로고침 */
+export function hardReload() {
+  window.__hfFocus = false;
+  navigator.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => {});
+  setTimeout(() => window.location.reload(), 6000);
+}
 
 /**
  * 새 버전 알림 (2026-12-07) — 태블릿에 예전 앱이 남아 있으면(서비스 워커 캐시·집중 모드 중 새로고침 안 함)
@@ -20,7 +28,7 @@ export default function UpdateBanner() {
         const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' });
         if (!r.ok) return;
         const { v } = await r.json();
-        if (alive && v && v !== BUILD) setNext(v);
+        if (alive && v && v !== BUILD) { setNext(v); window.__hfNext = v; }
       } catch { /* 오프라인 — 무시 */ }
     };
     check();

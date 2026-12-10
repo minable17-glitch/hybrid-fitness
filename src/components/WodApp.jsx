@@ -4,6 +4,7 @@ import { clsLabel } from '../lib/design';
 import { wodInfo, stepAt, progressText, progressRatio, roundsDone, rankTeams, boardFor, mmss, teamExtra, boostText, WOD_POLL_MS } from '../lib/wod';
 import { useToast, useHeaderHeight } from './ui';
 import WodMap from './WodMap';
+import { BUILD_TS, hardReload } from './UpdateBanner';
 
 let audio = null;
 function beep(freq = 880, len = 0.12) {
@@ -116,18 +117,22 @@ export default function WodApp({ student, onLogout, onHome, api = REAL_API, demo
   const going = phase === 'run' && elapsed >= 0;
   const serverDone = team?.done || 0;
   const done = want ?? serverDone;
-  // 서버가 아는 전체 칸 수와 기기가 계산한 칸 수가 다르면 예전 버전 앱 → 완주로 치지 않고 새로고침을 권함
-  const stale = !!info && !demo && Number(st?.steps) !== info.total;
+  // 예전 버전 앱 가려내기: ① 선생님이 저장한 앱 버전보다 내 기기가 예전이거나 ② 서버가 아는 칸 수와 내가 계산한 칸 수가 다르면
+  //  → 순서·칸 수가 기기마다 달라질 수 있으므로 완주로 치지 않고 스스로 새 버전을 받음. ③ 새 버전이 나왔으면 진행 중이 아닐 때 받음.
+  const needTs = Number(st?.program?.ts) || 0;
+  const old = !demo && BUILD_TS > 0 && needTs > BUILD_TS;
+  const stale = !demo && (old || (!!info && Number(st?.steps) !== info.total));
   const finished = !!info?.total && !stale && done >= info.total;
+  const idle = !demo && !!st && st.phase !== 'run' && !!window.__hfNext;
   const reloaded = useRef(false);
   useEffect(() => {
-    if (!stale || reloaded.current) return;
-    reloaded.current = true;
+    if (!(stale || idle) || reloaded.current) return;
     let last = 0; try { last = Number(sessionStorage.getItem('wod_reload')) || 0; } catch { /* 무시 */ }
-    if (Date.now() - last < 60000) return;   // 방금 새로고침했는데도 다르면 되풀이하지 않음
+    if (Date.now() - last < 30000) return;   // 방금 새로고침했는데도 그대로면 30초 뒤에 다시
+    reloaded.current = true;
     try { sessionStorage.setItem('wod_reload', String(Date.now())); } catch { /* 무시 */ }
-    navigator.serviceWorker?.getRegistration?.().then((r) => r?.update()).catch(() => {}).finally(() => setTimeout(() => window.location.reload(), 800));
-  }, [stale]);
+    hardReload();
+  }, [stale, idle, st]);
 
   // 화면 꺼짐 방지 (진행 중일 때)
   useEffect(() => {
@@ -211,7 +216,7 @@ export default function WodApp({ student, onLogout, onHome, api = REAL_API, demo
           <span id="wodProgress">{info.rounds ? `총 ${info.rounds}라운드 중 ${rd}라운드 완료 · ` : info.cycle ? `${rd}라운드 완료 · ` : ''}{info.total ? `${done}/${info.total}칸` : `${done}칸`}{mine ? ` · 지금 ${mine.rank}등` : ''}</span>
         </div>
 
-        {stale && <div className="msg msg-error" id="wodStale">앱이 예전 버전이라 칸 수가 맞지 않아요. <button type="button" className="btn btn-sm btn-primary" onClick={() => window.location.reload()}>새로고침</button></div>}
+        {stale && <div className="msg msg-error" id="wodStale">앱이 예전 버전이에요. 새 버전을 받는 중… 그대로면 <button type="button" className="btn btn-sm btn-primary" onClick={hardReload}>새로고침</button>을 눌러요.</div>}
         {!team && <div className="msg msg-error" id="wodNoTeam">아직 짝이 정해지지 않았어요. 선생님께 알려 주세요.</div>}
 
         {extra && <div className="msg" id="wodExtra">우리 팀은 3명이라 동작 <b>{boostText(extra)}</b>{extra.mode === 'plus' ? '씩 더 해요' : '로 해요'}. 한 사람이 하는 양은 2명 팀과 비슷해요. (아래 횟수에 이미 반영돼 있어요)</div>}
