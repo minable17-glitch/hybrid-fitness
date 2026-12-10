@@ -18,12 +18,13 @@ function useServerNow(serverNow) {
 }
 
 /* ── ① 프로그램 정하기 ── */
-function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
+function ProgramEditor({ cls, data, locked, onSaved, onDirty, showToast }) {
   const [title, setTitle] = useState(data.title || '');
   const [g, setG] = useState(() => normProgram(Object.keys(data.program || {}).length ? data.program : emptyProgram()));
   const [dirty, setDirty] = useState(!Object.keys(data.program || {}).length);
   const [busy, setBusy] = useState(false);
   const [from, setFrom] = useState('');
+  useEffect(() => { onDirty?.(dirty); }, [dirty]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [box, setPresets] = useState(null);   // 반별 보관함 { mine, others } (null = 아직 못 불러옴·SQL 전)
   const presets = box?.mine || null, others = box?.others || [];
   const [delP, setDelP] = useState(null);
@@ -416,7 +417,7 @@ function Preview({ cls, data, info, onClose }) {
 }
 
 /* ── ③ 진행 · 실시간 현황 ── */
-function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onAbsent, onPreview, busy }) {
+function LiveBoard({ cls, live, info, trio, title, unsaved, hasProgram, onControl, onFlag, onAbsent, onPreview, busy }) {
   const now = useServerNow(live.now);
   const [confirm, setConfirm] = useState(null);
   const boardRef = useRef(null);
@@ -431,7 +432,7 @@ function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onAbs
   const endMs = live.endedAt ? Date.parse(live.endedAt) - startMs : limitMs != null ? Math.min(limitMs, elapsed ?? 0) : elapsed;
   const clockTxt = phase === 'wait' ? '0:00' : counting ? `출발 ${Math.ceil(-elapsed / 1000)}초 전`
     : phase === 'end' ? mmss(endMs) : limitMs != null ? `${mmss(elapsed)} / ${mmss(limitMs)}` : mmss(elapsed);
-  const canStart = hasProgram && ranked.length > 0;
+  const canStart = hasProgram && ranked.length > 0 && !unsaved;
 
   async function download() {
     const XLSX = await import('xlsx');
@@ -448,11 +449,13 @@ function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onAbs
           {phase === 'end' && <button type="button" className="btn btn-primary" id="wodAgain" disabled={busy || !canStart} onClick={() => setConfirm('start')}>▶ 다시 시작</button>}
           {phase !== 'run' && live.startedAt && <button type="button" className="btn btn-outline" id="wodReset" disabled={busy} onClick={() => setConfirm('reset')}>처음으로</button>}
           {phase === 'end' && <button type="button" className="btn btn-outline" onClick={download}>결과 내려받기</button>}
-          <button type="button" className="btn btn-outline" id="wodPreviewBtn" disabled={!hasProgram} onClick={onPreview}>🎬 학생 화면 미리보기</button>
+          <button type="button" className="btn btn-outline" id="wodPreviewBtn" disabled={!hasProgram || unsaved} onClick={onPreview}>🎬 학생 화면 미리보기</button>
           <button type="button" className="btn btn-outline" id="wodFull" onClick={() => { const el = boardRef.current; if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.().catch(() => {}); }}>⛶ 크게 보기</button>
         </div>
       </div>
       {!canStart && phase === 'wait' && <div className="msg" style={{ marginTop: 8 }}>{!hasProgram ? '① 프로그램을 저장하고 ' : ''}{!ranked.length ? '② 짝을 저장하면 ' : ''}시작할 수 있어요.</div>}
+      {unsaved && phase !== 'run' && <div className="msg msg-error" id="wodUnsaved" style={{ marginTop: 8 }}>① 프로그램에 <b>저장 안 된 변경</b>이 있어요. 「프로그램 저장」을 눌러야 학생 화면에 적용돼요. (지금 시작하면 예전 내용으로 진행돼서 시작을 막아 두었어요)</div>}
+      {info && <div className="wod-applied" id="wodApplied">지금 적용된 프로그램: <b>{title || info.name}</b> · {info.name}{info.rounds ? ` ${info.rounds}라운드` : ''} · {info.total ? `체크 ${info.total}칸` : '시간 끝까지 반복'}{info.limitSec ? ` · 제한 ${Math.round(info.limitSec / 60)}분` : ''}</div>}
       <div className={`wod-tclock ${counting ? 'count' : ''}`} id="wodTClock">{clockTxt}</div>
       <div className="wod-tboard" id="wodTBoard">
         {info && ranked.map((t) => {
@@ -506,6 +509,7 @@ export default function AdminWod({ cls }) {
   const [busy, setBusy] = useState(false);
   const [toast, showToast] = useToast();
   const [preview, setPreview] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -536,11 +540,11 @@ export default function AdminWod({ cls }) {
     catch (e) { showToast(/function|does not exist|schema cache/i.test(e.message) ? '「수행_결석체크」 SQL을 먼저 실행해 주세요' : e.message); }
   }
   const trio = info ? trioBoost(data.program) : null;
-  const board = <LiveBoard cls={cls} live={live} info={info} trio={FORMATS[info?.format]?.amounts ? trio : null} hasProgram={!!info} onControl={control} onFlag={flag} onAbsent={absent} onPreview={() => setPreview(true)} busy={busy} />;
+  const board = <LiveBoard cls={cls} live={live} info={info} trio={FORMATS[info?.format]?.amounts ? trio : null} title={data.title} unsaved={unsaved && !!info} hasProgram={!!info} onControl={control} onFlag={flag} onAbsent={absent} onPreview={() => setPreview(true)} busy={busy} />;
   return (
     <div className="stack" id="adminWod">
       {live.phase !== 'wait' && board}
-      <ProgramEditor key={`p-${cls}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
+      <ProgramEditor key={`p-${cls}`} cls={cls} data={data} locked={locked} onSaved={saved} onDirty={setUnsaved} showToast={showToast} />
       <PairEditor key={`t-${cls}-${data.teams.map((t) => t.id).join(',')}`} cls={cls} data={data} locked={locked} onSaved={saved} showToast={showToast} />
       <SpotEditor cls={cls} teams={live.teams} students={data.students} showToast={showToast}
         onTeams={(fn) => setLive((l) => l && { ...l, teams: fn(l.teams) })} />

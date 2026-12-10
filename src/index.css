@@ -720,3 +720,4 @@ select.inp.attend-sel { width: auto; flex: none; min-height: 34px; padding: 4px 
 .wod-flag button.wod-ab.on { background: #444; border-color: #444; color: #fff; }
 .wod-flag.absent b { text-decoration: line-through; color: var(--body-muted); }
 .wod-flag button:disabled { opacity: 0.35; cursor: default; }
+.wod-applied { margin-top: 8px; font-size: 15px; background: var(--surface-alt); border-radius: var(--radius-sm); padding: 8px 12px; }
