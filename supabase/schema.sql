@@ -2144,3 +2144,78 @@ end;
 $$;
 grant execute on function admin_wod_preset_delete(text, bigint) to anon, authenticated;
 
+
+-- ══════════════════════════════════════════════════════════════════════
+-- 프로그램 수행 6차 (2026-12-10): 진행판에서 결석 표시
+-- 앞의 수행 SQL(프로그램_수행 → 수행_기록저장 → 수행_자리배치) 다음에 실행해요. (다시 실행해도 안전)
+-- ══════════════════════════════════════════════════════════════════════
+
+-- 결석: absent = 그 팀에서 오늘 빠진 학번들
+alter table wod_teams add column if not exists absent text[] not null default '{}';
+
+create or replace function wod_team_list(p_class text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'members', to_jsonb(t.members),
+    'names', (select coalesce(jsonb_agg(r.name order by r.number), '[]'::jsonb) from roster r where r.student_no = any(t.members) and r.student_no <> all(t.absent)),
+    'done', t.done, 'lastMs', case when t.done > 0 then t.marks[array_length(t.marks, 1)] end,
+    'finMs', t.finished_ms, 'seenAt', t.seen_at, 'pos', t.pos, 'absent', to_jsonb(t.absent)) order by t.id), '[]'::jsonb)
+  from wod_teams t where t.class_name = p_class
+$$;
+revoke execute on function wod_team_list(text) from public, anon, authenticated;
+
+create or replace function wod_team_full(p_class text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'members', to_jsonb(t.members),
+    'names', (select coalesce(jsonb_agg(r.name order by r.number), '[]'::jsonb) from roster r where r.student_no = any(t.members)),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('no', r.student_no, 'number', r.number, 'name', r.name) order by r.number), '[]'::jsonb)
+               from roster r where r.student_no = any(t.members)),
+    'done', t.done, 'lastMs', case when t.done > 0 then t.marks[array_length(t.marks, 1)] end,
+    'finMs', t.finished_ms, 'seenAt', t.seen_at, 'marks', to_jsonb(t.marks), 'flags', t.flags, 'pos', t.pos, 'absent', to_jsonb(t.absent)) order by t.id), '[]'::jsonb)
+  from wod_teams t where t.class_name = p_class
+$$;
+revoke execute on function wod_team_full(text) from public, anon, authenticated;
+
+-- 선생님: 결석 표시 / 풀기 (진행 중에도 됨)
+create or replace function admin_wod_absent(p_team bigint, p_student_no text, p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_class text;
+begin
+  perform assert_teacher();
+  update wod_teams set absent = case when p_on then array_append(array_remove(absent, p_student_no), p_student_no) else array_remove(absent, p_student_no) end
+  where id = p_team and p_student_no = any(members) returning class_name into v_class;
+  if v_class is null then raise exception '팀을 찾을 수 없어요. 새로고침해 주세요'; end if;
+  if wod_phase(v_class) = 'end' then perform wod_archive(v_class); end if;
+  return admin_wod_live(v_class);
+end;
+$$;
+grant execute on function admin_wod_absent(bigint, text, boolean) to anon, authenticated;
+
+-- '처음으로' 를 누르면 결석 표시도 지움 (시작·다시 시작 때는 그대로 둠 — 시작 전에 미리 표시할 수 있게)
+create or replace function admin_wod_control(p_class text, p_action text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  if p_action = 'start' then
+    if not exists (select 1 from wod_class where class_name = p_class and program <> '{}'::jsonb) then raise exception '프로그램을 먼저 저장해 주세요'; end if;
+    if not exists (select 1 from wod_teams where class_name = p_class) then raise exception '짝을 먼저 정해 주세요'; end if;
+    perform wod_archive(p_class);
+    update wod_teams set done = 0, marks = '{}', finished_ms = null, flags = '{}', updated_at = now() where class_name = p_class;
+    update wod_class set started_at = now() + interval '10 seconds', ended_at = null where class_name = p_class;
+  elsif p_action = 'end' then
+    update wod_class set ended_at = now() where class_name = p_class and started_at is not null and ended_at is null;
+    perform wod_archive(p_class);
+  elsif p_action = 'reset' then
+    perform wod_archive(p_class);
+    update wod_teams set done = 0, marks = '{}', finished_ms = null, flags = '{}', absent = '{}', updated_at = now() where class_name = p_class;
+    update wod_class set started_at = null, ended_at = null where class_name = p_class;
+  else
+    raise exception '알 수 없는 동작이에요';
+  end if;
+  return admin_wod_live(p_class);
+end;
+$$;
+grant execute on function admin_wod_control(text, text) to anon, authenticated;
+

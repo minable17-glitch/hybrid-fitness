@@ -291,3 +291,4 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - **5차 보관함 반별**: `wod_presets.class_name` + unique(class_name, title). RPC 가 모두 p_class 를 받음(`admin_wod_presets(p_class)` → {mine, others}). 다른 반 것은 「다른 반 것 가져오기…」 select 로 편집기에 불러온 뒤 저장하면 이 반 보관함에 들어감. 예전 공용 줄(class_name '')은 '공용'으로 보임. SQL: 수행_보관함_반별 (4차 SQL 없이 이것만 돌려도 됨).
 - **러닝 직접 적기·하이록스식 순서** (교사 수행 편집기만, SQL 없음): `program.runText`(예: '강당 왕복 3번')가 있으면 러닝 칸의 양을 그 글로 표시(모든 방식). 하이록스식은 `program.raceRun` = before(러닝→동작, 기본) | after(동작→러닝) | none — `wodInfo` 가 race 목록을 직접 만듦. 학생 설계도 쪽 규칙(timeline)은 그대로.
 - **하이록스식 라운드**: `program.raceRounds`(1~10, 기본 1). 2 이상이면 러닝+동작 묶음을 그만큼 반복하고 칸마다 round 를 붙여 진행 글이 'N라운드 완료'로 나옴. SQL 없음.
+- **6차 결석 표시**: `wod_teams.absent` text[]. 진행판 학생 줄에 「결석」 토글(`admin_wod_absent`), 결석이면 감점 칸 잠김. 3명 팀에서 결석이 생겨 2명이 되면 +10개가 사라짐(`presentCount`). 학생용 팀 이름에서는 결석생 빠짐. '처음으로' 때 지워지고 시작 때는 유지. 엑셀 학생별 시트에 결석 열. SQL: 수행_결석체크.

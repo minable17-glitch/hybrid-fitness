@@ -716,3 +716,7 @@ select.inp.attend-sel { width: auto; flex: none; min-height: 34px; padding: 4px 
 .wod-sum { margin-left: auto; font-weight: 800; font-size: 14px; color: var(--primary); background: var(--primary-soft); border-radius: 99px; padding: 2px 10px; }
 .wod-presets { background: var(--surface-alt); border-radius: var(--radius-sm); padding: 10px 12px; margin-top: 10px; }
 .wod-presets .chip small { font-weight: 400; opacity: 0.75; }
+.wod-flag button.wod-ab { width: auto; height: 22px; padding: 0 7px; font-size: 12px; font-weight: 700; color: var(--body-muted); border-radius: 99px; }
+.wod-flag button.wod-ab.on { background: #444; border-color: #444; color: #fff; }
+.wod-flag.absent b { text-decoration: line-through; color: var(--body-muted); }
+.wod-flag button:disabled { opacity: 0.35; cursor: default; }

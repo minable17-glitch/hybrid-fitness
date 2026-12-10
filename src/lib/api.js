@@ -167,3 +167,4 @@ export const adminWodSpots = (cls, spots) => rpc('admin_wod_spots', { p_class: c
 export const adminWodPresets = (cls) => rpc('admin_wod_presets', { p_class: cls });
 export const adminWodPresetSave = (cls, title, program) => rpc('admin_wod_preset_save', { p_class: cls, p_title: title, p_program: program });
 export const adminWodPresetDelete = (cls, id) => rpc('admin_wod_preset_delete', { p_class: cls, p_id: id });
+export const adminWodAbsent = (teamId, studentNo, on) => rpc('admin_wod_absent', { p_team: teamId, p_student_no: studentNo, p_on: on });

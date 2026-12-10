@@ -16,7 +16,9 @@ export const WOD_FLAG_MAX = 10;        // 선생님 체크 칸 (학생마다)
 export const TRIO_PLUS_DEF = 10;       // 3명 팀은 동작마다 몇 개 더
 /** 3명(이상) 팀에 더하는 횟수 */
 export const trioPlusOf = (g) => { const v = Math.round(Number(g?.trioPlus)); return g?.trioPlus === '' || g?.trioPlus == null || !Number.isFinite(v) ? TRIO_PLUS_DEF : Math.min(50, Math.max(0, v)); };
-export const teamExtra = (program, team) => ((team?.members?.length || 0) >= 3 ? trioPlusOf(program) : 0);
+/** 오늘 실제로 하는 팀원 수 (결석 빼고) */
+export const presentCount = (team) => (team?.members || []).filter((no) => !(team.absent || []).includes(no)).length;
+export const teamExtra = (program, team) => (presentCount(team) >= 3 ? trioPlusOf(program) : 0);
 
 export const emptyProgram = () => ({
   format: 'fortime', rounds: 3, cap: 15,

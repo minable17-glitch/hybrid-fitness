@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots, adminWodPresets, adminWodPresetSave, adminWodPresetDelete } from '../lib/api';
+import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots, adminWodAbsent, adminWodPresets, adminWodPresetSave, adminWodPresetDelete } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
-import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, RACE_RUN, raceRunOf, RACE_ROUNDS, raceRoundsOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
+import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, presentCount, RACE_RUN, raceRunOf, RACE_ROUNDS, raceRoundsOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
 import { clsLabel } from '../lib/design';
 import { NumStep } from './ProgramParts';
 import { Modal, useToast } from './ui';
@@ -344,8 +344,8 @@ async function exportResult(XLSX, info, teams, name) {
   const ranked = rankTeams(teams || []);
   const rows = [['순위', '팀', '인원', '완료 칸', '어디까지', '기록'], ...ranked.map((t) => [t.rank, t.names.join(' · '), t.members.length, t.done,
     t.finMs != null ? '완주' : info ? progressTextSafe(info, t.done) : '', t.finMs != null ? mmss(t.finMs) : t.lastMs != null ? `${mmss(t.lastMs)} (마지막 체크)` : ''])];
-  const per = [['번호', '이름', '팀 순위', '팀', '완료 칸', '기록', '선생님 체크'], ...ranked.flatMap((t) => (t.people || []).map((p) => [p.number, p.name, t.rank, t.names.join(' · '), t.done,
-    t.finMs != null ? mmss(t.finMs) : '', Number(t.flags?.[p.no]) || 0])).sort((a, b) => a[0] - b[0])];
+  const per = [['번호', '이름', '팀 순위', '팀', '완료 칸', '기록', '감점 체크', '결석'], ...ranked.flatMap((t) => (t.people || []).map((p) => [p.number, p.name, t.rank, t.names.join(' · '), t.done,
+    t.finMs != null ? mmss(t.finMs) : '', Number(t.flags?.[p.no]) || 0, (t.absent || []).includes(p.no) ? '결석' : ''])).sort((a, b) => a[0] - b[0])];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '팀 결과');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(per), '학생별');
@@ -378,7 +378,7 @@ function History({ cls, stamp, showToast }) {
             </div>
             {open === r.id && info && <div className="wod-hist-body">{ranked.map((t) => (
               <div key={t.id} className="wod-trow"><BoardRow t={t} info={info} />
-                <span className="wod-tinfo"><small className="muted">{(t.people || []).filter((p) => Number(t.flags?.[p.no]) > 0).map((p) => `${p.name} 체크 ${t.flags[p.no]}`).join(' · ')}</small></span></div>
+                <span className="wod-tinfo"><small className="muted">{[...(t.people || []).filter((p) => (t.absent || []).includes(p.no)).map((p) => `${p.name} 결석`), ...(t.people || []).filter((p) => Number(t.flags?.[p.no]) > 0).map((p) => `${p.name} 체크 ${t.flags[p.no]}`)].join(' · ')}</small></span></div>
             ))}</div>}
           </div>
         );
@@ -407,7 +407,7 @@ function Preview({ cls, data, info, onClose }) {
 }
 
 /* ── ③ 진행 · 실시간 현황 ── */
-function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onPreview, busy }) {
+function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onAbsent, onPreview, busy }) {
   const now = useServerNow(live.now);
   const [confirm, setConfirm] = useState(null);
   const boardRef = useRef(null);
@@ -452,18 +452,19 @@ function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onPre
             <div key={t.id} className="wod-trow">
               <BoardRow t={t} info={info} big />
               <span className="wod-tinfo">
-                {t.members.length >= 3 && trio > 0 && <small className="wod-trio" data-wod-trio={t.id}>3명 · +{trio}개</small>}
+                {presentCount(t) >= 3 && trio > 0 && <small className="wod-trio" data-wod-trio={t.id}>3명 · +{trio}개</small>}
                 {t.finMs == null && t.lastMs != null && <small className="muted">마지막 체크 {mmss(t.lastMs)}</small>}
                 {stale && <small className="wod-warn" data-wod-stale={t.id}>📴 접속 안 함</small>}
               </span>
               <div className="wod-flags">
                 {(t.people || []).map((p) => {
-                  const n = Number(t.flags?.[p.no]) || 0;
+                  const n = Number(t.flags?.[p.no]) || 0, ab = (t.absent || []).includes(p.no);
                   return (
-                    <span key={p.no} className="wod-flag" data-wod-flag={p.no} data-n={n}>
+                    <span key={p.no} className={`wod-flag ${ab ? 'absent' : ''}`} data-wod-flag={p.no} data-n={n} data-absent={ab ? '1' : '0'}>
                       <b>{p.number} {p.name}</b>
+                      <button type="button" className={`wod-ab ${ab ? 'on' : ''}`} data-wod-absent={p.no} onClick={() => onAbsent(t.id, p.no, !ab)}>결석</button>
                       {Array.from({ length: WOD_FLAG_MAX }, (_, k) => (
-                        <button key={k} type="button" className={k < n ? 'on' : ''} aria-label={`${p.name} 체크 ${k + 1}`} onClick={() => onFlag(t.id, p.no, n === k + 1 ? k : k + 1)} />
+                        <button key={k} type="button" className={k < n ? 'on' : ''} disabled={ab} aria-label={`${p.name} 감점 ${k + 1}`} onClick={() => onFlag(t.id, p.no, n === k + 1 ? k : k + 1)} />
                       ))}
                       <em>{n || ''}</em>
                     </span>
@@ -473,7 +474,7 @@ function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onPre
             </div>
           );
         })}
-        {ranked.length > 0 && <p className="muted" style={{ marginBottom: 0 }}>이름 옆 네모는 선생님 체크 칸이에요(학생에게는 안 보여요). 열심히 하지 않을 때마다 한 칸씩 눌러요. 마지막 칸을 다시 누르면 한 칸 지워져요.</p>}
+        {ranked.length > 0 && <p className="muted" style={{ marginBottom: 0 }}>「결석」을 누르면 그 학생은 빠진 것으로 표시돼요(다시 누르면 풀려요). 네모는 감점 체크 칸이에요. 열심히 하지 않을 때마다 한 칸씩 누르고, 마지막 칸을 다시 누르면 한 칸 지워져요. 학생 화면에는 감점이 안 보여요. 「크게 보기」에서도 똑같이 누를 수 있어요.</p>}
         {!ranked.length && <p className="muted">아직 팀이 없어요.</p>}
       </div>
       {confirm && (
@@ -520,8 +521,13 @@ export default function AdminWod({ cls }) {
     setLive((l) => l && { ...l, teams: l.teams.map((t) => (t.id === teamId ? { ...t, flags: { ...t.flags, [no]: n } } : t)) });
     try { setLive(await adminWodFlag(teamId, no, n)); } catch (e) { showToast(e.message); }
   }
+  async function absent(teamId, no, on) {
+    setLive((l) => l && { ...l, teams: l.teams.map((t) => (t.id === teamId ? { ...t, absent: on ? [...(t.absent || []), no] : (t.absent || []).filter((x) => x !== no) } : t)) });
+    try { setLive(await adminWodAbsent(teamId, no, on)); }
+    catch (e) { showToast(/function|does not exist|schema cache/i.test(e.message) ? '「수행_결석체크」 SQL을 먼저 실행해 주세요' : e.message); }
+  }
   const trio = info ? trioPlusOf(data.program) : 0;
-  const board = <LiveBoard cls={cls} live={live} info={info} trio={FORMATS[info?.format]?.amounts ? trio : 0} hasProgram={!!info} onControl={control} onFlag={flag} onPreview={() => setPreview(true)} busy={busy} />;
+  const board = <LiveBoard cls={cls} live={live} info={info} trio={FORMATS[info?.format]?.amounts ? trio : 0} hasProgram={!!info} onControl={control} onFlag={flag} onAbsent={absent} onPreview={() => setPreview(true)} busy={busy} />;
   return (
     <div className="stack" id="adminWod">
       {live.phase !== 'wait' && board}
