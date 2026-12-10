@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { wodState, wodCheck } from '../lib/api';
 import { clsLabel } from '../lib/design';
-import { wodInfo, stepAt, progressText, progressRatio, roundsDone, rankTeams, boardFor, mmss, teamExtra, WOD_POLL_MS } from '../lib/wod';
+import { wodInfo, stepAt, progressText, progressRatio, roundsDone, rankTeams, boardFor, mmss, teamExtra, boostText, WOD_POLL_MS } from '../lib/wod';
 import { useToast, useHeaderHeight } from './ui';
 import WodMap from './WodMap';
 
@@ -104,8 +104,9 @@ export default function WodApp({ student, onLogout, onHome, api = REAL_API, demo
 
   const now = () => (clock.current.server ? clock.current.server + (Date.now() - clock.current.local) : Date.now());
   const team = st?.teams?.find((t) => t.id === st.teamId) || null;
-  const extra = st?.program ? teamExtra(st.program, team) : 0;
-  const info = useMemo(() => (st?.program ? wodInfo(st.program, extra) : null), [JSON.stringify(st?.program || null), extra]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const extra = st?.program ? teamExtra(st.program, team) : null;
+  const extraKey = extra ? `${extra.mode}${extra.n}` : '';
+  const info = useMemo(() => (st?.program ? wodInfo(st.program, extra) : null), [JSON.stringify(st?.program || null), extraKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const startMs = st?.startedAt ? Date.parse(st.startedAt) : null;
   const elapsed = startMs != null ? now() - startMs : null;
   const limitMs = st?.limitSec ? st.limitSec * 1000 : null;
@@ -201,7 +202,7 @@ export default function WodApp({ student, onLogout, onHome, api = REAL_API, demo
 
         {!team && <div className="msg msg-error" id="wodNoTeam">아직 짝이 정해지지 않았어요. 선생님께 알려 주세요.</div>}
 
-        {extra > 0 && <div className="msg" id="wodExtra">우리 팀은 3명이라 동작마다 <b>+{extra}개</b>씩 더 해요. (아래 횟수에 이미 더해져 있어요)</div>}
+        {extra && <div className="msg" id="wodExtra">우리 팀은 3명이라 동작 <b>{boostText(extra)}</b>{extra.mode === 'plus' ? '씩 더 해요' : '로 해요'}. 한 사람이 하는 양은 2명 팀과 비슷해요. (아래 횟수에 이미 반영돼 있어요)</div>}
         {phase === 'wait' && (
           <div className="card" id="wodPlan">
             <h3 style={{ marginTop: 0 }}>{st.title || '오늘의 프로그램'} <span className="muted">· {info.name}{info.rounds ? ` ${info.rounds}라운드` : ''}{info.limitSec ? ` · 제한 ${Math.round(info.limitSec / 60)}분` : ''}</span></h3>

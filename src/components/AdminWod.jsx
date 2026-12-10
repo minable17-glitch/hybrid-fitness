@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots, adminWodAbsent, adminWodPresets, adminWodPresetSave, adminWodPresetDelete } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
-import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, presentCount, RACE_RUN, raceRunOf, RACE_ROUNDS, raceRoundsOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
+import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, trioModeOf, trioBoost, bumpVal, boostText, TRIO_RATE, autoSpots, presentCount, RACE_RUN, raceRunOf, RACE_ROUNDS, raceRoundsOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
 import { clsLabel } from '../lib/design';
 import { NumStep } from './ProgramParts';
 import { Modal, useToast } from './ui';
@@ -183,10 +183,19 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
 
       {F.amounts && (
         <div className="field">
-          <label htmlFor="wodTrio">3명 팀은 동작마다 더하기 <span className="muted">(개 · 0이면 안 더해요)</span></label>
-          <div className="row"><input id="wodTrio" type="number" inputMode="numeric" min={0} max={50} style={{ width: 100 }} value={g.trioPlus ?? trioPlusOf(g)} disabled={locked}
-            onChange={(e) => set({ trioPlus: e.target.value === '' ? '' : Number(e.target.value) })} />
-            <span className="muted">3명 팀 학생 화면에는 횟수가 자동으로 더해져 나와요. 예: 스쿼트 10회 → {10 + trioPlusOf(g)}회 (초 동작·달리기는 그대로)</span></div>
+          <label>3명 팀 횟수 맞추기 <span className="muted">(초 동작·달리기는 그대로)</span></label>
+          <div className="row">
+            {[['rate', `횟수 ${TRIO_RATE}배 (추천)`], ['plus', '몇 개 더하기'], ['none', '안 맞춤']].map(([k, label]) => (
+              <button key={k} type="button" className={`chip ${trioModeOf(g) === k ? 'on' : ''}`} data-wod-trio-mode={k} disabled={locked} onClick={() => set({ trioMode: k })}>{label}</button>
+            ))}
+            {trioModeOf(g) === 'plus' && <input id="wodTrio" type="number" inputMode="numeric" min={0} max={50} style={{ width: 90 }} value={g.trioPlus ?? trioPlusOf(g)} disabled={locked} aria-label="3명 팀에 더할 개수"
+              onChange={(e) => set({ trioPlus: e.target.value === '' ? '' : Number(e.target.value) })} />}
+          </div>
+          <div className="muted" id="wodTrioHelp" style={{ marginTop: 6 }}>
+            {trioModeOf(g) === 'rate' && <>팀이 횟수를 나눠서 채울 때 한 사람이 하는 양이 2명 팀과 같아져요. 예: {named.filter((m) => Number(m.val) > 0).slice(0, 3).map((m) => `${m.name} ${m.val} → ${bumpVal(Number(m.val), trioBoost(g))}`).join(' · ') || '스쿼트 10 → 15'}</>}
+            {trioModeOf(g) === 'plus' && <>동작마다 같은 개수를 더해요. 횟수가 적은 동작에서는 3명 팀이 불리해질 수 있어요. 예: 스쿼트 10 → {10 + trioPlusOf(g)}</>}
+            {trioModeOf(g) === 'none' && <>3명 팀도 2명 팀과 같은 횟수를 해요. 모두가 각자 횟수를 다 채우는 방식일 때 알맞아요.</>}
+          </div>
         </div>
       )}
       <div className="wod-preview" id="wodPreview">
@@ -452,7 +461,7 @@ function LiveBoard({ cls, live, info, trio, hasProgram, onControl, onFlag, onAbs
             <div key={t.id} className="wod-trow">
               <BoardRow t={t} info={info} big />
               <span className="wod-tinfo">
-                {presentCount(t) >= 3 && trio > 0 && <small className="wod-trio" data-wod-trio={t.id}>3명 · +{trio}개</small>}
+                {presentCount(t) >= 3 && trio && <small className="wod-trio" data-wod-trio={t.id}>3명 · {boostText(trio)}</small>}
                 {t.finMs == null && t.lastMs != null && <small className="muted">마지막 체크 {mmss(t.lastMs)}</small>}
                 {stale && <small className="wod-warn" data-wod-stale={t.id}>📴 접속 안 함</small>}
               </span>
@@ -526,8 +535,8 @@ export default function AdminWod({ cls }) {
     try { setLive(await adminWodAbsent(teamId, no, on)); }
     catch (e) { showToast(/function|does not exist|schema cache/i.test(e.message) ? '「수행_결석체크」 SQL을 먼저 실행해 주세요' : e.message); }
   }
-  const trio = info ? trioPlusOf(data.program) : 0;
-  const board = <LiveBoard cls={cls} live={live} info={info} trio={FORMATS[info?.format]?.amounts ? trio : 0} hasProgram={!!info} onControl={control} onFlag={flag} onAbsent={absent} onPreview={() => setPreview(true)} busy={busy} />;
+  const trio = info ? trioBoost(data.program) : null;
+  const board = <LiveBoard cls={cls} live={live} info={info} trio={FORMATS[info?.format]?.amounts ? trio : null} hasProgram={!!info} onControl={control} onFlag={flag} onAbsent={absent} onPreview={() => setPreview(true)} busy={busy} />;
   return (
     <div className="stack" id="adminWod">
       {live.phase !== 'wait' && board}

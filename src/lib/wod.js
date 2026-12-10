@@ -18,7 +18,16 @@ export const TRIO_PLUS_DEF = 10;       // 3명 팀은 동작마다 몇 개 더
 export const trioPlusOf = (g) => { const v = Math.round(Number(g?.trioPlus)); return g?.trioPlus === '' || g?.trioPlus == null || !Number.isFinite(v) ? TRIO_PLUS_DEF : Math.min(50, Math.max(0, v)); };
 /** 오늘 실제로 하는 팀원 수 (결석 빼고) */
 export const presentCount = (team) => (team?.members || []).filter((no) => !(team.absent || []).includes(no)).length;
-export const teamExtra = (program, team) => (presentCount(team) >= 3 ? trioPlusOf(program) : 0);
+/**
+ * 3명 팀 보정 방식. rate = 횟수 1.5배(기본 — 팀이 횟수를 나눠서 채울 때 1인당 양이 2명 팀과 같아짐) | plus = 동작마다 n개 더 | none
+ */
+export const TRIO_RATE = 1.5;
+export const trioModeOf = (g) => (['plus', 'none'].includes(g?.trioMode) ? g.trioMode : 'rate');
+export const trioBoost = (g) => { const mode = trioModeOf(g); return mode === 'none' || (mode === 'plus' && !trioPlusOf(g)) ? null : { mode, n: trioPlusOf(g) }; };
+export const bumpVal = (val, b) => (!b ? val : b.mode === 'rate' ? Math.round(val * TRIO_RATE) : val + b.n);
+export const boostText = (b) => (!b ? '' : b.mode === 'rate' ? `횟수 ${TRIO_RATE}배` : `+${b.n}개`);
+/** 이 팀에 적용할 보정 (3명 이상이 실제로 할 때만) */
+export const teamExtra = (program, team) => (presentCount(team) >= 3 ? trioBoost(program) : null);
 
 export const emptyProgram = () => ({
   format: 'fortime', rounds: 3, cap: 15,
@@ -42,10 +51,10 @@ export function normProgram(p) {
  * 칸 = { label, sub, kind: 'work'|'run', round(없으면 null) }
  * total = 전체 칸 수 (0 = 정해진 끝이 없음), limitSec = 시간 제한(없으면 null), rounds = 전체 라운드 수(없으면 null)
  */
-export function wodInfo(program, extra = 0) {
+export function wodInfo(program, extra = null) {
   const g = normProgram(program);
-  // 3명 팀: 횟수 동작마다 extra 개를 더함 (초 동작·달리기는 그대로)
-  if (extra > 0) g.moves = g.moves.map((m) => ((m.mode === '회' || repsOnly(g.format)) && Number(m.val) > 0 ? { ...m, val: Number(m.val) + extra } : m));
+  // 3명 팀: 횟수 동작을 보정 (초 동작·달리기는 그대로)
+  if (extra) g.moves = g.moves.map((m) => ((m.mode === '회' || repsOnly(g.format)) && Number(m.val) > 0 ? { ...m, val: bumpVal(Number(m.val), extra) } : m));
   const tl = timeline(g, null);
   const f = tl.format;
   const where = f !== 'race' && runIsOn(g) ? RUN_WHERE_ALIAS[g.runWhere] || g.runWhere : '';
