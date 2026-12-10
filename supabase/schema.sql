@@ -2027,3 +2027,55 @@ end;
 $$;
 grant execute on function admin_wod_spots(text, jsonb) to anon, authenticated;
 
+
+-- ══════════════════════════════════════════════════════════════════════
+-- 프로그램 수행 4차 (2026-12-10): 프로그램 보관함 (여러 개 저장해 두고 다시 불러오기)
+-- 앞의 수행 SQL 들 다음에 실행해요. (다시 실행해도 안전)
+-- ══════════════════════════════════════════════════════════════════════
+
+-- 보관함: 이름이 같으면 덮어씀. 모든 반에서 같이 씀
+create table if not exists wod_presets (
+  id bigint generated always as identity primary key,
+  title text not null unique,
+  program jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table wod_presets enable row level security;
+
+create or replace function admin_wod_presets() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'program', program, 'updatedAt', updated_at) order by updated_at desc) from wod_presets), '[]'::jsonb);
+end;
+$$;
+grant execute on function admin_wod_presets() to anon, authenticated;
+
+create or replace function admin_wod_preset_save(p_title text, p_program jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_title text := left(btrim(coalesce(p_title, '')), 60);
+begin
+  perform assert_teacher();
+  if v_title = '' then raise exception '보관할 이름을 적어 주세요'; end if;
+  if jsonb_typeof(p_program) <> 'object' or pg_column_size(p_program) > 20000 then raise exception '프로그램 내용이 올바르지 않아요'; end if;
+  if (select count(*) from wod_presets) >= 100 and not exists (select 1 from wod_presets where title = v_title) then
+    raise exception '보관함이 가득 찼어요 (100개). 안 쓰는 것을 지워 주세요';
+  end if;
+  insert into wod_presets (title, program) values (v_title, p_program)
+  on conflict (title) do update set program = excluded.program, updated_at = now();
+  return admin_wod_presets();
+end;
+$$;
+grant execute on function admin_wod_preset_save(text, jsonb) to anon, authenticated;
+
+create or replace function admin_wod_preset_delete(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  delete from wod_presets where id = p_id;
+  return admin_wod_presets();
+end;
+$$;
+grant execute on function admin_wod_preset_delete(bigint) to anon, authenticated;
+

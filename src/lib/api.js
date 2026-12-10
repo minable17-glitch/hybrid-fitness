@@ -164,3 +164,6 @@ export const adminWodFlag = (teamId, studentNo, n) => rpc('admin_wod_flag', { p_
 export const adminWodHistory = (cls) => rpc('admin_wod_history', { p_class: cls });
 export const adminWodHistoryDelete = (id) => rpc('admin_wod_history_delete', { p_id: id });
 export const adminWodSpots = (cls, spots) => rpc('admin_wod_spots', { p_class: cls, p_spots: spots });
+export const adminWodPresets = () => rpc('admin_wod_presets');
+export const adminWodPresetSave = (title, program) => rpc('admin_wod_preset_save', { p_title: title, p_program: program });
+export const adminWodPresetDelete = (id) => rpc('admin_wod_preset_delete', { p_id: id });
