@@ -214,8 +214,9 @@ function PairEditor({ cls, data, locked, onSaved, showToast }) {
     <div className="card" id="wodPairs">
       <h3 style={{ marginTop: 0 }}>② 짝 정하기 <span className="muted">같은 성별끼리 · 이름 옆 숫자는 측정 기록 종합 수준(같은 성별 안에서 0~100)</span></h3>
       <div className="row">
-        <button type="button" className={`btn ${mode === 'level' ? 'btn-primary' : 'btn-outline'}`} id="wodPairLevel" disabled={locked} onClick={() => auto('level')}>📊 수준 비슷하게 짝짓기</button>
-        <button type="button" className={`btn ${mode === 'random' ? 'btn-primary' : 'btn-outline'}`} id="wodPairRandom" disabled={locked} onClick={() => auto('random')}>🎲 무작위로 짝짓기</button>
+        <button type="button" className={`btn ${mode === 'level' ? 'btn-primary' : 'btn-outline'}`} id="wodPairLevel" disabled={locked} onClick={() => auto('level')}>📊 수준 비슷한 학생끼리</button>
+        <button type="button" className={`btn ${mode === 'balance' ? 'btn-primary' : 'btn-outline'}`} id="wodPairBalance" disabled={locked} onClick={() => auto('balance')}>⚖️ 팀 점수 합 비슷하게</button>
+        <button type="button" className={`btn ${mode === 'random' ? 'btn-primary' : 'btn-outline'}`} id="wodPairRandom" disabled={locked} onClick={() => auto('random')}>🎲 무작위</button>
         <span className="muted">다시 누르면 새로 섞어요. 한 성별이 홀수면 한 팀은 3명이 돼요.</span>
       </div>
       {locked && <div className="msg" style={{ marginTop: 8 }}>진행 중에는 바꿀 수 없어요.</div>}
@@ -225,11 +226,13 @@ function PairEditor({ cls, data, locked, onSaved, showToast }) {
           <div key={i} className={`wod-team ${mixed(t) ? 'warn' : ''}`} data-wod-pair={i}>
             <span className="wod-team-n">{i + 1}팀</span>
             {t.map((no) => <span key={no} className="wod-st-wrap">{chip(no)}{!locked && <button type="button" className="wod-x" aria-label="팀에서 빼기" onClick={() => removeFromTeam(no)}>✕</button>}</span>)}
+            <span className="wod-sum" data-wod-sum={i}>합 {t.reduce((x, no) => x + (scores[no] ?? 0), 0)}</span>
             {mixed(t) && <small className="wod-warn">성별이 달라요</small>}
           </div>
         ))}
         {!teams.length && <p className="muted">위 버튼으로 짝을 지어 보세요.</p>}
       </div>
+      {teams.length > 1 && (() => { const sums = teams.filter((t) => t.length === 2).map((t) => t.reduce((x, no) => x + (scores[no] ?? 0), 0)); return sums.length > 1 ? <p className="muted" id="wodSumRange" style={{ margin: '6px 0' }}>2명 팀 점수 합: 가장 낮은 팀 <b>{Math.min(...sums)}</b> ~ 가장 높은 팀 <b>{Math.max(...sums)}</b> (차이 {Math.max(...sums) - Math.min(...sums)})</p> : null; })()}
       {!locked && teams.length > 0 && <p className="muted" style={{ margin: '6px 0' }}>바꾸려면 학생을 누르고 → 바꿀 학생을 눌러요. ✕는 팀에서 빼요.</p>}
 
       {(free.length > 0 || out.size > 0) && (

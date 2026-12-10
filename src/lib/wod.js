@@ -159,7 +159,7 @@ function shuffle(a, rnd) {
 }
 
 /**
- * 같은 성별끼리 둘씩. mode 'level' = 수준이 비슷한 순서대로, 'random' = 무작위.
+ * 같은 성별끼리 둘씩. mode 'level' = 수준이 비슷한 학생끼리, 'balance' = 팀 점수 합이 비슷하게(높은 학생 + 낮은 학생), 'random' = 무작위.
  * 한 성별이 홀수면 마지막 팀이 3명. 한 명뿐이면 혼자.
  * → [[학번, 학번], …]
  */
@@ -172,6 +172,19 @@ export function makePairs(students, mode, scores = {}, rnd = Math.random) {
       // 기록이 없는 학생은 뒤로. 점수가 같으면 무작위
       grp = shuffle(grp, rnd).sort((a, b) => (scores[b.studentNo] ?? -1) - (scores[a.studentNo] ?? -1));
     } else grp = shuffle(grp, rnd);
+    if (mode === 'balance') {
+      // 팀 점수 합이 비슷하게: 점수 순으로 세워 가장 높은 학생과 가장 낮은 학생부터 짝. 기록 없는 학생은 가운데(50)로 봄
+      const sc = (x) => scores[x.studentNo] ?? 50;
+      const a = shuffle(grp, rnd).sort((x, y) => sc(y) - sc(x));
+      const made = [];
+      let mid = null;
+      if (a.length >= 3 && a.length % 2 === 1) mid = a.splice((a.length - 1) / 2, 1)[0];   // 홀수면 가운데 학생은 따로 두었다가
+      while (a.length >= 2) made.push([a.shift(), a.pop()]);
+      if (a.length) made.push([a[0]]);
+      if (mid) made.sort((x, y) => x.reduce((t, m) => t + sc(m), 0) - y.reduce((t, m) => t + sc(m), 0))[0].push(mid);   // 합이 가장 낮은 팀에
+      made.forEach((tm) => teams.push(tm.map((m) => m.studentNo)));
+      continue;
+    }
     const nos = grp.map((s) => s.studentNo);
     for (let i = 0; i < nos.length; i += 2) teams.push(nos.slice(i, i + 2));
     const last = teams[teams.length - 1];

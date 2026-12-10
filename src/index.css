@@ -713,3 +713,4 @@ select.inp.attend-sel { width: auto; flex: none; min-height: 34px; padding: 4px 
 .wod-map.small .wod-spot { min-width: 44px; padding: 3px 6px; }
 .wod-map.small .wod-spot small { display: none; }
 .wod-map.small .wod-spot.mine small { display: block; }
+.wod-sum { margin-left: auto; font-weight: 800; font-size: 14px; color: var(--primary); background: var(--primary-soft); border-radius: 99px; padding: 2px 10px; }
