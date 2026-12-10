@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots, adminWodPresets, adminWodPresetSave, adminWodPresetDelete } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
-import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
+import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, RACE_RUN, raceRunOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
 import { clsLabel } from '../lib/design';
 import { NumStep } from './ProgramParts';
 import { Modal, useToast } from './ui';
@@ -144,9 +144,23 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
       </div>
 
       <div className="wod-fields">
-        {F.fields.map((k) => <NumStep key={k} path={`wod.${k}`} value={g[k] ?? fieldDefault(g.format, k)} info={fieldInfo(g.format, k)} disabled={locked} onSet={(v) => set({ [k]: v })} />)}
+        {F.fields.filter((k) => k !== 'runM').map((k) => <NumStep key={k} path={`wod.${k}`} value={g[k] ?? fieldDefault(g.format, k)} info={fieldInfo(g.format, k)} disabled={locked} onSet={(v) => set({ [k]: v })} />)}
       </div>
 
+      {g.format === 'race' && (
+        <div className="field" id="wodRace">
+          <label>러닝 <span className="muted">(동작마다 한 번씩)</span></label>
+          <div className="row">
+            {RACE_RUN.map(([k, label]) => <button key={k} type="button" className={`chip ${raceRunOf(g) === k ? 'on' : ''}`} data-wod-race={k} disabled={locked} onClick={() => set({ raceRun: k })}>{label}</button>)}
+          </div>
+          {raceRunOf(g) !== 'none' && (
+            <div className="row" style={{ marginTop: 8 }}>
+              <input id="wodRunText" value={g.runText ?? ''} maxLength={30} disabled={locked} style={{ maxWidth: 320 }} placeholder={`한 번에 달릴 양 (비우면 ${Number(g.runM) > 0 ? g.runM : 200}m)`} aria-label="러닝 양" onChange={(e) => set({ runText: e.target.value })} />
+              <span className="muted">직접 적어요. 예: 강당 왕복 3번, 콘 돌아오기 5번, 40m</span>
+            </div>
+          )}
+        </div>
+      )}
       {F.runWhere.length > 0 && (
         <div className="field">
           <label>러닝</label>
@@ -154,7 +168,8 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
             <button type="button" className={`chip ${!g.runOn ? 'on' : ''}`} disabled={locked} onClick={() => set({ runOn: false })}>없음</button>
             <button type="button" className={`chip ${g.runOn ? 'on' : ''}`} disabled={locked} id="wodRunOn" onClick={() => set({ runOn: true, runMode: 'm', runDist: Number(g.runDist) > 0 ? g.runDist : 200, runWhere: F.runWhere.includes(g.runWhere) ? g.runWhere : F.runWhere[0] })}>넣기</button>
             {g.runOn && <>
-              <select value={g.runDist} disabled={locked} aria-label="러닝 거리" onChange={(e) => set({ runDist: Number(e.target.value), runMode: 'm' })}>
+              <input value={g.runText ?? ''} maxLength={30} disabled={locked} style={{ width: 200 }} placeholder="직접 적기 (예: 강당 3바퀴)" aria-label="러닝 양 직접 적기" id="wodRunText2" onChange={(e) => set({ runText: e.target.value })} />
+              <select value={g.runDist} disabled={locked || !!String(g.runText || '').trim()} aria-label="러닝 거리" onChange={(e) => set({ runDist: Number(e.target.value), runMode: 'm' })}>
                 {[...new Set([...RUN_PRESETS, Number(g.runDist)])].filter((x) => x > 0).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d}m</option>)}
               </select>
               <select value={g.runWhere} disabled={locked} aria-label="러닝 위치" onChange={(e) => set({ runWhere: e.target.value })}>

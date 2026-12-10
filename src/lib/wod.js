@@ -6,6 +6,9 @@ import { MEASURES } from './content';
 export const WOD_POLL_MS = 3000;
 export const WOD_COUNTDOWN_SEC = 10;   // 선생님이 '시작'을 누른 뒤 출발까지 (모든 기기가 소식을 받을 시간)
 export const WOD_MOVE_MAX = 10;
+/** 하이록스식 러닝 자리: before(러닝 → 동작) | after(동작 → 러닝) | none */
+export const RACE_RUN = [['before', '러닝 먼저 (러닝 → 동작)'], ['after', '동작 먼저 (동작 → 러닝)'], ['none', '러닝 없이']];
+export const raceRunOf = (g) => (['after', 'none'].includes(g?.raceRun) ? g.raceRun : 'before');
 export const WOD_FLAG_MAX = 10;        // 선생님 체크 칸 (학생마다)
 export const TRIO_PLUS_DEF = 10;       // 3명 팀은 동작마다 몇 개 더
 /** 3명(이상) 팀에 더하는 횟수 */
@@ -60,6 +63,17 @@ export function wodInfo(program, extra = 0) {
     }
     list.push({ label: s.label, sub: s.sub || '', kind: s.kind, round, tag: s.tag || '' });
   });
+  // 러닝 양을 선생님이 직접 적었으면 그 글로 (예: "강당 3바퀴")
+  const runText = String(g.runText || '').trim();
+  if (runText) list.forEach((x) => { if (x.kind === 'run') x.sub = runText; });
+  // 하이록스식: 러닝을 동작 앞/뒤/없음 중에서 고름 (기본은 앞)
+  if (f === 'race') {
+    const works = list.filter((x) => x.kind === 'work');
+    const run = () => ({ label: '러닝', sub: runText || `${Number(g.runM) > 0 ? g.runM : 200}m`, kind: 'run', round: null, tag: '' });
+    const pos = raceRunOf(g);
+    list.length = 0;
+    works.forEach((w) => { if (pos === 'before') list.push(run()); list.push(w); if (pos === 'after') list.push(run()); });
+  }
   if (f === 'emom') limitSec = segs.reduce((t, s) => t + (s.dur || 0), 0) || null;
   const rounds = f === 'circuit' || f === 'fortime' ? Math.max(0, ...list.map((s) => s.round || 0)) || null : null;
   return { format: f, name: FORMATS[f].name, list, cycle, total: cycle ? 0 : list.length, limitSec, rounds, estSec: tl.total };
