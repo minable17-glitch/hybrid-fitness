@@ -2079,3 +2079,68 @@ end;
 $$;
 grant execute on function admin_wod_preset_delete(bigint) to anon, authenticated;
 
+
+-- ══════════════════════════════════════════════════════════════════════
+-- 프로그램 수행 5차 (2026-12-10): 프로그램 보관함을 반별로
+-- 「수행_프로그램보관함」을 안 돌렸어도 이것만 실행하면 돼요. (다시 실행해도 안전)
+-- ══════════════════════════════════════════════════════════════════════
+
+create table if not exists wod_presets (
+  id bigint generated always as identity primary key,
+  title text not null,
+  program jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table wod_presets enable row level security;
+-- 반별: class_name ('' = 예전에 반 구분 없이 넣은 것 → 「다른 반」 목록에 '공용'으로 보임)
+alter table wod_presets add column if not exists class_name text not null default '';
+alter table wod_presets drop constraint if exists wod_presets_title_key;
+create unique index if not exists wod_presets_class_title on wod_presets (class_name, title);
+
+drop function if exists admin_wod_presets();
+drop function if exists admin_wod_preset_save(text, jsonb);
+drop function if exists admin_wod_preset_delete(bigint);
+
+-- 이 반 보관함(mine) + 다른 반 것(others, 가져오기용)
+create or replace function admin_wod_presets(p_class text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  return jsonb_build_object(
+    'mine', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'program', program, 'updatedAt', updated_at) order by updated_at desc)
+                      from wod_presets where class_name = p_class), '[]'::jsonb),
+    'others', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'program', program, 'className', class_name) order by class_name, updated_at desc)
+                        from wod_presets where class_name <> p_class), '[]'::jsonb));
+end;
+$$;
+grant execute on function admin_wod_presets(text) to anon, authenticated;
+
+create or replace function admin_wod_preset_save(p_class text, p_title text, p_program jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_title text := left(btrim(coalesce(p_title, '')), 60);
+begin
+  perform assert_teacher();
+  if not exists (select 1 from roster where class_name = p_class) then raise exception '없는 반이에요'; end if;
+  if v_title = '' then raise exception '보관할 이름을 적어 주세요'; end if;
+  if jsonb_typeof(p_program) <> 'object' or pg_column_size(p_program) > 20000 then raise exception '프로그램 내용이 올바르지 않아요'; end if;
+  if (select count(*) from wod_presets where class_name = p_class) >= 60 and not exists (select 1 from wod_presets where class_name = p_class and title = v_title) then
+    raise exception '이 반 보관함이 가득 찼어요 (60개). 안 쓰는 것을 지워 주세요';
+  end if;
+  insert into wod_presets (class_name, title, program) values (p_class, v_title, p_program)
+  on conflict (class_name, title) do update set program = excluded.program, updated_at = now();
+  return admin_wod_presets(p_class);
+end;
+$$;
+grant execute on function admin_wod_preset_save(text, text, jsonb) to anon, authenticated;
+
+create or replace function admin_wod_preset_delete(p_class text, p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform assert_teacher();
+  delete from wod_presets where id = p_id;
+  return admin_wod_presets(p_class);
+end;
+$$;
+grant execute on function admin_wod_preset_delete(text, bigint) to anon, authenticated;
+

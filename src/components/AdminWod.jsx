@@ -24,17 +24,18 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
   const [dirty, setDirty] = useState(!Object.keys(data.program || {}).length);
   const [busy, setBusy] = useState(false);
   const [from, setFrom] = useState('');
-  const [presets, setPresets] = useState(null);   // 보관함 (null = 아직 못 불러옴·SQL 전)
+  const [box, setPresets] = useState(null);   // 반별 보관함 { mine, others } (null = 아직 못 불러옴·SQL 전)
+  const presets = box?.mine || null, others = box?.others || [];
   const [delP, setDelP] = useState(null);
-  useEffect(() => { adminWodPresets().then(setPresets).catch(() => setPresets(null)); }, []);
+  useEffect(() => { adminWodPresets(cls).then((b) => setPresets(b && Array.isArray(b.mine) ? b : null)).catch(() => setPresets(null)); }, [cls]);
   const autoTitle = () => title.trim() || `${F.name} ${new Date().toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }).replace(/\s/g, '')}`;
   function loadPreset(p) {
     setG(normProgram(p.program)); setTitle(p.title); setDirty(true);
-    showToast(`「${p.title}」을 불러왔어요. 「프로그램 저장」을 누르면 이 반에 적용돼요`);
+    showToast(`「${p.title}」을 불러왔어요. 「프로그램 저장」을 누르면 이 반에 적용되고 이 반 보관함에도 들어가요`);
   }
   async function keep() {
-    try { setPresets(await adminWodPresetSave(autoTitle(), { ...g, moves: named.map((m, i) => ({ ...m, order: i + 1 })) })); if (!title.trim()) setTitle(autoTitle()); showToast(`보관함에 「${autoTitle()}」로 넣었어요`); }
-    catch (e) { showToast(/function|does not exist|schema cache/i.test(e.message) ? '「수행_프로그램보관함」 SQL을 먼저 실행해 주세요' : e.message); }
+    try { setPresets(await adminWodPresetSave(cls, autoTitle(), { ...g, moves: named.map((m, i) => ({ ...m, order: i + 1 })) })); if (!title.trim()) setTitle(autoTitle()); showToast(`${clsLabel(cls)} 보관함에 「${autoTitle()}」로 넣었어요`); }
+    catch (e) { showToast(/function|does not exist|schema cache/i.test(e.message) ? '「수행_보관함_반별」 SQL을 먼저 실행해 주세요' : e.message); }
   }
   const F = FORMATS[g.format];
   const info = useMemo(() => wodInfo({ ...g, moves: g.moves.filter((m) => m.name.trim()) }), [g]);
@@ -75,7 +76,7 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
       onSaved(await adminWodSet(cls, tt, p, inf.total, inf.limitSec));
       setG(normProgram(p)); setTitle(tt); setDirty(false);
       let kept = false;
-      try { setPresets(await adminWodPresetSave(tt, p)); kept = true; } catch { /* 보관함 SQL 전이면 반에만 저장 */ }
+      try { setPresets(await adminWodPresetSave(cls, tt, p)); kept = true; } catch { /* 보관함 SQL 전이면 반에만 저장 */ }
       showToast(kept ? '프로그램을 저장했어요 (보관함에도 넣었어요)' : '프로그램을 저장했어요');
     } catch (e) { showToast(e.message); } finally { setBusy(false); }
   }
@@ -90,7 +91,7 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
       </div>
       {presets && (
         <div className="wod-presets" id="wodPresets">
-          <b>📁 보관함</b> <span className="muted">{presets.length ? '눌러서 불러와요 · 저장할 때 이름이 같으면 덮어써요' : '아직 없어요. 「프로그램 저장」을 누르면 여기에도 들어가요'}</span>
+          <b>📁 {clsLabel(cls)} 보관함</b> <span className="muted">{presets.length ? '눌러서 불러와요 · 저장할 때 이름이 같으면 덮어써요' : '아직 없어요. 「프로그램 저장」을 누르면 여기에도 들어가요'}</span>
           <div className="row" style={{ marginTop: 6 }}>
             {presets.map((p) => (
               <span key={p.id} className="wod-st-wrap">
@@ -98,6 +99,13 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
                 {!locked && <button type="button" className="wod-x" aria-label={`${p.title} 지우기`} onClick={() => setDelP(p)}>✕</button>}
               </span>
             ))}
+            {others.length > 0 && (
+              <select className="field-inline" id="wodOther" value="" disabled={locked} aria-label="다른 반 보관함에서 가져오기"
+                onChange={(e) => { const p = others.find((x) => String(x.id) === e.target.value); if (p) loadPreset(p); }}>
+                <option value="">다른 반 것 가져오기…</option>
+                {others.map((p) => <option key={p.id} value={p.id}>{p.className ? clsLabel(p.className) : '공용'} · {p.title}</option>)}
+              </select>
+            )}
           </div>
         </div>
       )}
@@ -178,7 +186,7 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
       </div>
       {delP && (
         <Modal title="보관함에서 지울까요?" onClose={() => setDelP(null)} buttons={[{ label: '취소', cls: 'btn-outline', onClick: () => setDelP(null) },
-          { label: '지우기', cls: 'btn-danger', id: 'wodPresetDelOk', onClick: async () => { const id = delP.id; setDelP(null); try { setPresets(await adminWodPresetDelete(id)); } catch (e) { showToast(e.message); } } }]}>
+          { label: '지우기', cls: 'btn-danger', id: 'wodPresetDelOk', onClick: async () => { const id = delP.id; setDelP(null); try { setPresets(await adminWodPresetDelete(cls, id)); } catch (e) { showToast(e.message); } } }]}>
           <p>「{delP.title}」을 보관함에서 지워요. 지금 반에 적용된 프로그램은 그대로예요.</p>
         </Modal>
       )}
