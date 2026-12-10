@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots, adminWodPresets, adminWodPresetSave, adminWodPresetDelete } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
-import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, RACE_RUN, raceRunOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
+import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, autoSpots, RACE_RUN, raceRunOf, RACE_ROUNDS, raceRoundsOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
 import { clsLabel } from '../lib/design';
 import { NumStep } from './ProgramParts';
 import { Modal, useToast } from './ui';
@@ -144,6 +144,7 @@ function ProgramEditor({ cls, data, locked, onSaved, showToast }) {
       </div>
 
       <div className="wod-fields">
+        {g.format === 'race' && <NumStep path="wod.raceRounds" value={g.raceRounds ?? raceRoundsOf(g)} info={RACE_ROUNDS} disabled={locked} onSet={(v) => set({ raceRounds: v })} />}
         {F.fields.filter((k) => k !== 'runM').map((k) => <NumStep key={k} path={`wod.${k}`} value={g[k] ?? fieldDefault(g.format, k)} info={fieldInfo(g.format, k)} disabled={locked} onSet={(v) => set({ [k]: v })} />)}
       </div>
 

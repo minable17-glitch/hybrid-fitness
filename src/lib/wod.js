@@ -8,6 +8,9 @@ export const WOD_COUNTDOWN_SEC = 10;   // 선생님이 '시작'을 누른 뒤 �
 export const WOD_MOVE_MAX = 10;
 /** 하이록스식 러닝 자리: before(러닝 → 동작) | after(동작 → 러닝) | none */
 export const RACE_RUN = [['before', '러닝 먼저 (러닝 → 동작)'], ['after', '동작 먼저 (동작 → 러닝)'], ['none', '러닝 없이']];
+/** 하이록스식 라운드 수 (기본 1) */
+export const RACE_ROUNDS = { label: '라운드(바퀴)', unit: '번', min: 1, max: 10, def: 1, presets: [1, 2, 3, 4], help: '러닝 + 동작 묶음을 처음부터 끝까지 몇 번 할지. 1번이면 한 번만 해요.' };
+export const raceRoundsOf = (g) => { const v = Math.round(Number(g?.raceRounds)); return v >= 1 && v <= RACE_ROUNDS.max ? v : 1; };
 export const raceRunOf = (g) => (['after', 'none'].includes(g?.raceRun) ? g.raceRun : 'before');
 export const WOD_FLAG_MAX = 10;        // 선생님 체크 칸 (학생마다)
 export const TRIO_PLUS_DEF = 10;       // 3명 팀은 동작마다 몇 개 더
@@ -71,12 +74,18 @@ export function wodInfo(program, extra = 0) {
     const works = list.filter((x) => x.kind === 'work');
     const run = () => ({ label: '러닝', sub: runText || `${Number(g.runM) > 0 ? g.runM : 200}m`, kind: 'run', round: null, tag: '' });
     const pos = raceRunOf(g);
+    const R = raceRoundsOf(g);
     list.length = 0;
-    works.forEach((w) => { if (pos === 'before') list.push(run()); list.push(w); if (pos === 'after') list.push(run()); });
+    for (let r = 1; r <= R; r++) works.forEach((w) => {
+      const rd = R > 1 ? r : null;
+      if (pos === 'before') list.push({ ...run(), round: rd });
+      list.push({ ...w, round: rd });
+      if (pos === 'after') list.push({ ...run(), round: rd });
+    });
   }
   if (f === 'emom') limitSec = segs.reduce((t, s) => t + (s.dur || 0), 0) || null;
-  const rounds = f === 'circuit' || f === 'fortime' ? Math.max(0, ...list.map((s) => s.round || 0)) || null : null;
-  return { format: f, name: FORMATS[f].name, list, cycle, total: cycle ? 0 : list.length, limitSec, rounds, estSec: tl.total };
+  const rounds = f === 'circuit' || f === 'fortime' || (f === 'race' && raceRoundsOf(g) > 1) ? Math.max(0, ...list.map((s) => s.round || 0)) || null : null;
+  return { format: f, name: FORMATS[f].name, list, cycle, total: cycle ? 0 : list.length, limitSec, rounds, estSec: f === 'race' ? tl.total * raceRoundsOf(g) : tl.total };
 }
 
 /** i 번째(0부터) 칸 */

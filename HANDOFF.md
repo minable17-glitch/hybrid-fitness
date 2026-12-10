@@ -290,3 +290,4 @@ supabase/schema.sql        전체 스키마 + RPC (다시 실행해도 안전)
 - **4차 프로그램 보관함**: `wod_presets`(이름 unique, 전 반 공용). 「프로그램 저장」 때 같은 이름으로 저절로 들어가고(이름이 비면 '방식 M.D.'), 「📁 보관함에만 넣기」, 칩을 눌러 불러오기(불러온 뒤 저장해야 반에 적용), ✕ 지우기. RPC `admin_wod_presets/preset_save/preset_delete`. SQL: 수행_프로그램보관함.
 - **5차 보관함 반별**: `wod_presets.class_name` + unique(class_name, title). RPC 가 모두 p_class 를 받음(`admin_wod_presets(p_class)` → {mine, others}). 다른 반 것은 「다른 반 것 가져오기…」 select 로 편집기에 불러온 뒤 저장하면 이 반 보관함에 들어감. 예전 공용 줄(class_name '')은 '공용'으로 보임. SQL: 수행_보관함_반별 (4차 SQL 없이 이것만 돌려도 됨).
 - **러닝 직접 적기·하이록스식 순서** (교사 수행 편집기만, SQL 없음): `program.runText`(예: '강당 왕복 3번')가 있으면 러닝 칸의 양을 그 글로 표시(모든 방식). 하이록스식은 `program.raceRun` = before(러닝→동작, 기본) | after(동작→러닝) | none — `wodInfo` 가 race 목록을 직접 만듦. 학생 설계도 쪽 규칙(timeline)은 그대로.
+- **하이록스식 라운드**: `program.raceRounds`(1~10, 기본 1). 2 이상이면 러닝+동작 묶음을 그만큼 반복하고 칸마다 round 를 붙여 진행 글이 'N라운드 완료'로 나옴. SQL 없음.
