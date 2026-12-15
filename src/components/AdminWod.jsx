@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BUILD_TS } from './UpdateBanner';
+import { adminOverview } from '../lib/api';
 import { adminWodGet, adminWodLive, adminWodSet, adminWodTeams, adminWodControl, adminStudentDetail, adminWodFlag, adminWodHistory, adminWodHistoryDelete, adminWodSpots, adminWodAbsent, adminWodPresets, adminWodPresetSave, adminWodPresetDelete } from '../lib/api';
 import { FORMATS, FORMAT_KEYS, fieldInfo, fieldDefault, repsOnly, RUN_PRESETS } from '../lib/program';
 import { progressText as progressTextSafe, wodInfo, normProgram, emptyProgram, rankTeams, levelScores, makePairs, mmss, trioPlusOf, trioModeOf, trioBoost, bumpVal, boostText, TRIO_RATE, autoSpots, presentCount, RACE_RUN, raceRunOf, RACE_ROUNDS, raceRoundsOf, WOD_POLL_MS, WOD_MOVE_MAX, WOD_FLAG_MAX } from '../lib/wod';
@@ -364,6 +365,42 @@ async function exportResult(XLSX, info, teams, name) {
   XLSX.writeFile(wb, `${name}.xlsx`);
 }
 
+/** 모든 반 · 모든 회차의 학생별 참여 결과 — 반마다 시트 하나, 학생 한 줄에 회차별 칸이 옆으로 (2026-12-15) */
+async function exportAllRuns() {
+  const XLSX = await import('xlsx');
+  const ov = await adminOverview();
+  const classes = [...new Set((ov.students || []).map((s) => s.className))].sort((a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true }));
+  const wb = XLSX.utils.book_new();
+  const sum = [['반', '회차', '날짜·시각', '프로그램', '방식', '팀 수', '참여', '결석', '팀 없음', '완주 팀']];
+  for (const c of classes) {
+    const runs = (await adminWodHistory(c)).slice().sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt));
+    const studs = ov.students.filter((s) => s.className === c);
+    const day = (t) => new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    const head = ['번호', '이름'], rows = studs.map((s) => [s.number, s.name]), joined = studs.map(() => 0), flags = studs.map(() => 0);
+    runs.forEach((r, k) => {
+      const info = Object.keys(r.program || {}).length ? wodInfo(r.program) : null, ranked = rankTeams(r.teams || []);
+      head.push(...['참여', '팀', '팀 순위', '어디까지', '기록', '감점 체크'].map((h) => `${k + 1}회(${day(r.startedAt)}) ${h}`));
+      let nJoin = 0, nAbs = 0, nNone = 0;
+      studs.forEach((s, i) => {
+        const t = ranked.find((x) => (x.members || []).includes(s.studentNo));
+        if (!t) { nNone += 1; rows[i].push('팀 없음', '', '', '', '', ''); return; }
+        const absent = (t.absent || []).includes(s.studentNo), fl = Number(t.flags?.[s.studentNo]) || 0;
+        if (absent) nAbs += 1; else { nJoin += 1; joined[i] += 1; }
+        flags[i] += fl;
+        rows[i].push(absent ? '결석' : '참여', t.names.join(' · '), t.rank, t.finMs != null ? '완주' : info ? progressTextSafe(info, t.done) : `${t.done}칸`,
+          t.finMs != null ? mmss(t.finMs) : t.lastMs != null ? `${mmss(t.lastMs)} (마지막 체크)` : '', fl);
+      });
+      sum.push([clsLabel(c), k + 1, day(r.startedAt), r.title || '', info?.name || '', ranked.length, nJoin, nAbs, nNone, ranked.filter((t) => t.finMs != null).length]);
+    });
+    head.push('참여 횟수', '감점 체크 합계');
+    rows.forEach((row, i) => row.push(joined[i], flags[i]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), `${String(c).replace(/반$/, '')}반`.slice(0, 31));
+  }
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), '회차 요약');
+  const d = new Date();
+  XLSX.writeFile(wb, `프로그램수행_참여결과_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.xlsx`);
+}
+
 /* ── ④ 지난 기록 ── */
 function History({ cls, stamp, showToast }) {
   const [list, setList] = useState(null);
@@ -376,6 +413,10 @@ function History({ cls, stamp, showToast }) {
   return (
     <div className="card" id="wodHistory">
       <h3 style={{ marginTop: 0 }}>⑤ 지난 기록 <span className="muted">끝내거나 다시 시작하면 저절로 저장돼요 · 최근 {list.length}번</span></h3>
+      <div className="row" style={{ marginBottom: 8 }}>
+        <button type="button" className="btn btn-primary btn-sm" id="wodExportAll" onClick={() => exportAllRuns().catch((e) => showToast(e.message))}>모든 반 참여 결과 내려받기 (.xlsx)</button>
+        <span className="muted">반마다 시트 하나 · 학생별로 회차마다 참여·결석·기록·감점 체크</span>
+      </div>
       {!list.length && <p className="muted">아직 저장된 기록이 없어요.</p>}
       {list.map((r) => {
         const info = Object.keys(r.program || {}).length ? wodInfo(r.program) : null, ranked = rankTeams(r.teams || []);
